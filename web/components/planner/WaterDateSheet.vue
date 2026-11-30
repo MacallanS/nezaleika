@@ -1,11 +1,11 @@
 <template>
   <div class="sheet" @click.self="emit('close')">
     <div class="sheet__card" role="dialog" aria-labelledby="water-date-title">
-      <h2 id="water-date-title" class="sheet__title">Когда полили?</h2>
-      <p class="sheet__hint">Растение просрочено. Укажите день, когда полив был на самом деле.</p>
-      <input v-model="picked" class="sheet__date" type="date" :max="max" aria-label="Дата полива" />
+      <h2 id="water-date-title" class="sheet__title">{{ title }}</h2>
+      <p class="sheet__hint">{{ hint }}</p>
+      <input v-model="picked" class="sheet__date" type="date" :max="max" :aria-label="dateLabel" />
       <button type="button" class="sheet__ok" :disabled="!picked || picked > max" @click="emit('confirm', picked)">
-        Записать полив
+        {{ confirmLabel }}
       </button>
       <button type="button" class="sheet__cancel" @click="emit('close')">Отмена</button>
     </div>
@@ -13,9 +13,24 @@
 </template>
 
 <script setup lang="ts">
-const props = defineProps<{ date: string; max: string }>()
+const props = withDefaults(
+  defineProps<{
+    date: string
+    max: string
+    wick?: boolean
+  }>(),
+  { wick: false },
+)
 const emit = defineEmits<{ confirm: [iso: string]; close: [] }>()
 const picked = ref(props.date)
+const title = computed(() => (props.wick ? 'Когда залили резервуар?' : 'Когда полили?'))
+const hint = computed(() =>
+  props.wick
+    ? 'Растение просрочено. Укажите день, когда доливали воду в фитиль.'
+    : 'Растение просрочено. Укажите день, когда полив был на самом деле.',
+)
+const confirmLabel = computed(() => (props.wick ? 'Записать заливку' : 'Записать полив'))
+const dateLabel = computed(() => (props.wick ? 'Дата заливки' : 'Дата полива'))
 
 watch(
   () => props.date,

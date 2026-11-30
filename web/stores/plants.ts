@@ -11,6 +11,7 @@ export interface PlantInfo {
   room: string
   photo_url: string | null
   interval_days: number
+  is_wick: boolean
   last_watered_at: string | null
   last_watered_by: string
 }
@@ -63,6 +64,7 @@ export interface PlantDetail {
   days_until: number
   season_hint: string
   interval_days: number
+  is_wick: boolean
   spring_days: number | null
   summer_days: number | null
   autumn_days: number | null

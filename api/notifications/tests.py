@@ -270,3 +270,37 @@ class RunDuePushesLockTests(TestCase):
             self.assertEqual(run_due_pushes(), 2)
             self.assertIsNone(run_due_pushes())
             send.assert_called_once()
+
+
+class TodayPayloadWickTests(TestCase):
+    def test_soil_only(self):
+        from notifications.cron import today_payload
+        from types import SimpleNamespace
+
+        plants = [SimpleNamespace(id=1, name='Фикус', is_wick=False)]
+        with mock.patch('notifications.cron.watering_status', return_value='due_today'):
+            payload = today_payload(plants)
+        self.assertIn('полить', payload['title'])
+        self.assertNotIn('фитиль', payload['title'])
+
+    def test_wick_only(self):
+        from notifications.cron import today_payload
+        from types import SimpleNamespace
+
+        plants = [SimpleNamespace(id=1, name='Монстера', is_wick=True)]
+        with mock.patch('notifications.cron.watering_status', return_value='due_today'):
+            payload = today_payload(plants)
+        self.assertIn('залить фитиль', payload['title'])
+        self.assertIn('резервуар', payload['body'])
+
+    def test_mixed(self):
+        from notifications.cron import today_payload
+        from types import SimpleNamespace
+
+        plants = [
+            SimpleNamespace(id=1, name='А', is_wick=False),
+            SimpleNamespace(id=2, name='Б', is_wick=True),
+        ]
+        with mock.patch('notifications.cron.watering_status', return_value='due_today'):
+            payload = today_payload(plants)
+        self.assertIn('полить / залить', payload['title'])

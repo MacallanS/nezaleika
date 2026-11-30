@@ -1,5 +1,9 @@
-import type { CalendarDay } from '~/stores/plants'
+import type { CalendarDay, PlantInfo } from '~/stores/plants'
 import { addDays, formatDayMonth, isoDate, parseIsoDate } from '~/utils/dates'
+
+function dueTodayLabel(plant?: PlantInfo): string {
+  return plant?.is_wick ? 'залить сегодня' : 'полить сегодня'
+}
 
 export interface BoardRow {
   key: string
@@ -41,11 +45,13 @@ export function buildBoard(args: {
   from: string
   to: string
   today: string
+  plants?: Record<string, PlantInfo>
   snoozed?: number[]
   /** Home screen: overdue plants once, at the top. Calendar: keep them on their dates. */
   overdueBanner?: boolean
 }): { overdue: BoardRow[]; groups: BoardGroup[] } {
   const { days, today } = args
+  const plants = args.plants ?? {}
   const overdueBanner = args.overdueBanner ?? false
   const snoozed = new Set(args.snoozed ?? [])
   const tomorrow = isoDate(addDays(parseIsoDate(today), 1))
@@ -94,7 +100,7 @@ export function buildBoard(args: {
           doneBy: '',
           wateredAt: '',
           tone: 'overdue',
-          dueLabel: past ? 'пропущено' : 'полить сегодня',
+          dueLabel: past ? 'пропущено' : dueTodayLabel(plants[String(id)]),
           snoozable: iso === today,
           past,
           checkable: true,

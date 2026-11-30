@@ -101,6 +101,7 @@ const board = computed(() => {
     from: range.value.from,
     to: range.value.to,
     today: todayIso.value,
+    plants: cal.plants,
     snoozed: snoozedIds.value,
     overdueBanner: true,
   })

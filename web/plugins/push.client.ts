@@ -1,6 +1,6 @@
-import { getStoredAuthToken } from '~/utils/api'
+import { getApi, getStoredAuthToken } from '~/utils/api'
 
-/** Keeps SW ready and re-registers an existing push subscription with the API. */
+/** Keeps SW ready, heals push subscription, and pokes the reminder tick. */
 export default defineNuxtPlugin(() => {
   if (!import.meta.client || !('serviceWorker' in navigator)) return
 
@@ -10,9 +10,19 @@ export default defineNuxtPlugin(() => {
 
   const { healSubscription } = useWebPush()
 
+  /** Fire-and-forget: runs due pushes if remind_time already passed. */
+  async function tickReminders() {
+    try {
+      await getApi().get('/api/push/tick')
+    } catch {
+      /* opportunistic only */
+    }
+  }
+
   async function healWhenAuthed() {
     if (!getStoredAuthToken()) return
     await healSubscription()
+    void tickReminders()
   }
 
   // After SW is ready and the user already granted permission.

@@ -43,7 +43,9 @@ npm run dev
 3. Войдите в аккаунт → **Профиль** → «Подключить push».
 4. Разрешите уведомления (iOS 16.4+, только установленное PWA).
 
-Утренние напоминания: cron `notifications.cron.send_scheduled_push` (каждые 15 мин, окно в час `remind_time` в профиле). Локально: `python manage.py crontab add` и `python manage.py crontab run`.
+Прод: **https://nezaleika.duckdns.org/** (VPS). Деплой: `.\scripts\deploy-vps.ps1` — см. [DEPLOY.md](DEPLOY.md).
+
+Утренние напоминания: `send_scheduled_push` на VPS (не засыпает). Локально: `python manage.py crontab add` / `send_scheduled_push`.
 
 ## Docker
 

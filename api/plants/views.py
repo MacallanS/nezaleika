@@ -45,6 +45,7 @@ def plant_info(plant, request) -> dict:
         'room': plant.room,
         'photo_url': plant_photo_url(plant, request),
         'interval_days': plant_interval_days(plant),
+        'is_wick': bool(plant.is_wick),
         'last_watered_at': last.watered_at.isoformat() if last else None,
         'last_watered_by': display_name(last.watered_by) if last else '',
     }

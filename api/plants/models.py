@@ -58,6 +58,10 @@ class UserPlant(models.Model):
     photo_data = models.TextField(blank=True, help_text='Сжатое фото как data URL; диск Render не постоянный')
     room = models.CharField(max_length=120, blank=True)
     note = models.TextField(blank=True)
+    is_wick = models.BooleanField(
+        default=False,
+        help_text='Фитильный полив: напоминаем залить резервуар, не полить грунт',
+    )
     spring_days = models.PositiveSmallIntegerField(
         null=True, blank=True, help_text='Свой интервал весной; пусто — как у вида'
     )

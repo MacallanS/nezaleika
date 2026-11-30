@@ -1,49 +1,18 @@
-name: Deploy PWA to GitHub Pages
+# DISABLED: Nezaleika hosts on VPS (https://nezaleika.duckdns.org), not GitHub Pages.
+# Kept as workflow_dispatch-only so accidental pushes do not republish gh-pages.
+name: Deploy PWA to GitHub Pages (disabled)
 
 on:
-  push:
-    branches: [main, master, dev]
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: true
 
 jobs:
-  build:
+  noop:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install and build web
-        working-directory: web
-        env:
-          NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
-          NUXT_PUBLIC_API_BASE: ${{ vars.NEZALEIKA_API_URL }}
+      - name: Pages hosting removed
         run: |
-          npm ci
-          npm run generate
-          touch .output/public/.nojekyll
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: web/.output/public
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          echo "PWA lives on https://nezaleika.duckdns.org — use scripts/deploy-vps.ps1"
+          exit 1

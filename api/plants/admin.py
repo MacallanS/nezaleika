@@ -19,7 +19,8 @@ class WateringInline(admin.TabularInline):
 
 @admin.register(UserPlant)
 class UserPlantAdmin(admin.ModelAdmin):
-    list_display = ('name', 'user', 'species', 'added_at')
+    list_display = ('name', 'user', 'species', 'is_wick', 'added_at')
+    list_filter = ('is_wick',)
     list_filter = ('user', 'species__category')
     search_fields = ('name', 'user__username')
     inlines = [WateringInline]

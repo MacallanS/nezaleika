@@ -10,7 +10,7 @@
           :placeholder="selected ? `${selected.name_ru} у окна` : 'Как зовёте дома'"
         />
         <AuthRRInputText v-model="room" label="Где стоит" placeholder="Кухня, спальня…" />
-        <AuthRRField label="Когда последний раз поливали">
+        <AuthRRField :label="isWick ? 'Когда последний раз заливали резервуар' : 'Когда последний раз поливали'">
           <input
             v-model="lastWatered"
             type="date"
@@ -19,7 +19,24 @@
             required
           />
         </AuthRRField>
+        <label class="add-page__wick-row">
+          <span>
+            <strong>Фитильный полив</strong>
+            <em>{{ isWick ? `Каждые ${wickDays} дн.` : 'Напоминать залить резервуар' }}</em>
+          </span>
+          <input class="nz-switch" type="checkbox" :checked="isWick" @change="onWickToggle" />
+        </label>
+        <button v-if="isWick" type="button" class="add-page__wick-edit" @click="wickSheetOpen = true">
+          Изменить интервал фитиля
+        </button>
       </section>
+
+      <WickSheet
+        v-if="wickSheetOpen"
+        :initial-days="wickDays"
+        @close="onWickSheetClose"
+        @confirm="onWickSheetConfirm"
+      />
 
       <section class="nz-card nz-card--pad add-page__card">
         <AuthRRField label="Фото">
@@ -67,6 +84,7 @@
 <script setup lang="ts">
 import { AuthRRButton, AuthRRField, AuthRRInputText } from 'bibli/shared/ui/rr'
 import SpeciesSearchField, { type SpeciesOption } from '~/components/plants/SpeciesSearchField.vue'
+import WickSheet from '~/components/plants/WickSheet.vue'
 import { ensureAuth, getApi } from '~/utils/api'
 import { isoDate } from '~/utils/dates'
 import { illustrationForCategory } from '~/utils/plantIllustrations'
@@ -83,6 +101,34 @@ const lastWatered = ref(todayIso)
 const photoFile = ref<File | null>(null)
 const preview = ref('')
 const saving = ref(false)
+const isWick = ref(false)
+const wickDays = ref(14)
+const wickSheetOpen = ref(false)
+const wickPendingEnable = ref(false)
+
+function onWickToggle(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  if (checked) {
+    wickPendingEnable.value = true
+    wickSheetOpen.value = true
+    return
+  }
+  isWick.value = false
+}
+
+function onWickSheetClose() {
+  wickSheetOpen.value = false
+  if (wickPendingEnable.value && !isWick.value) {
+    wickPendingEnable.value = false
+  }
+}
+
+function onWickSheetConfirm(days: number) {
+  wickDays.value = days
+  isWick.value = true
+  wickPendingEnable.value = false
+  wickSheetOpen.value = false
+}
 
 const coverUrl = computed(() => {
   if (preview.value) return preview.value
@@ -127,6 +173,14 @@ async function submit() {
     form.append('room', room.value.trim())
     form.append('species_id', String(selected.value.id))
     form.append('added_at', wateredAt.toISOString())
+    form.append('is_wick', isWick.value ? 'true' : 'false')
+    if (isWick.value) {
+      const n = String(wickDays.value)
+      form.append('spring_days', n)
+      form.append('summer_days', n)
+      form.append('autumn_days', n)
+      form.append('winter_days', n)
+    }
     if (photoFile.value) form.append('photo', photoFile.value)
     const { data } = await api.post<{ id: number }>('/api/plants/', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -175,6 +229,43 @@ onBeforeUnmount(() => {
   min-height: 48px;
   height: auto;
   padding-block: 12px;
+}
+.add-page__wick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid #eef2f0;
+}
+.add-page__wick-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.add-page__wick-row strong {
+  font-size: 15px;
+}
+.add-page__wick-row em {
+  font-style: normal;
+  font-size: 12px;
+  color: #7b868c;
+  font-weight: 500;
+}
+.add-page__wick-edit {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid #dfe4e1;
+  border-radius: 12px;
+  background: #f7faf8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #2e7d32;
+  text-align: left;
+  cursor: pointer;
 }
 .add-page__photo {
   position: relative;

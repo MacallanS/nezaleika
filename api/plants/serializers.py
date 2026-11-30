@@ -101,6 +101,7 @@ class UserPlantSerializer(serializers.ModelSerializer):
             'photo_url',
             'room',
             'note',
+            'is_wick',
             'spring_days',
             'summer_days',
             'autumn_days',
@@ -201,6 +202,7 @@ class FeedPlantSerializer(UserPlantSerializer):
             'days_until',
             'season_hint',
             'interval_days',
+            'is_wick',
             'room',
             'last_watered_by',
         )

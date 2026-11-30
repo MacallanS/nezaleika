@@ -1,99 +1,90 @@
-# Как деплоить «Незалейка» (только бесплатно)
+# Как деплоить «Незалейка» (VPS)
 
-Всё ниже рассчитано на **бесплатный** стек: публичный GitHub Pages + бесплатный/trial хост API.  
-Платные GitHub Actions **не нужны** — PWA выкладываем вручную на ветку `gh-pages`.
+Всё крутится на **одном VPS**: PWA + API + Postgres + nginx.  
+Railway и GitHub Pages **не используются**.
 
 ## Ссылки
 
 | Что | URL |
 |---|---|
-| Сайт (PWA) | https://macallans.github.io/nezaleika/ |
-| API | https://nezaleika.up.railway.app |
-| Health API | https://nezaleika.up.railway.app/api/csrf/ |
-| Tick напоминаний | https://nezaleika.up.railway.app/api/push/tick |
-| Репозиторий | https://github.com/MacallanS/nezaleika |
-| Pages (ветка gh-pages) | https://github.com/MacallanS/nezaleika/settings/pages |
-| Railway (бесплатный trial/кредиты) | https://railway.com/dashboard |
-
-GitHub Variable (если когда‑нибудь снова включите Actions):  
-`NEZALEIKA_API_URL` = `https://nezaleika.up.railway.app`
+| Сайт / PWA / API | https://nezaleika.duckdns.org/ |
+| Health API | https://nezaleika.duckdns.org/api/csrf/ |
+| Tick напоминаний | https://nezaleika.duckdns.org/api/push/tick |
+| VPS | `162.35.245.105` (Tema, Ubuntu 24) |
+| Репозиторий (только код) | https://github.com/MacallanS/nezaleika |
 
 ```text
-Phone PWA → GitHub Pages (ветка gh-pages, бесплатно)
+Phone PWA → https://nezaleika.duckdns.org
                 ↓
-         Railway API (free/trial) → Postgres
+         VPS nginx → static PWA + gunicorn API → Postgres
                 ↑
-     start.sh loop каждые 15 мин (+ /api/push/tick)
-     без GitHub Actions cron
+         systemd / start loop → send_scheduled_push (сервер не засыпает)
 ```
 
-## Бесплатные правила
+## Деплой на VPS
 
-1. **PWA** — только ветка `gh-pages` (GitHub Pages для public repo = $0). Не включать workflow Deploy, пока Billing locked.
-2. **API** — Railway на free/trial credits; не поднимать платные add-on’ы. Альтернатива free: Render free (засыпает).
-3. **Напоминания** — loop в `api/start.sh` + `/api/push/tick` на том же бесплатном API-сервисе. Не использовать платные Actions cron.
-4. Репозиторий **public** — иначе Pages может требовать pro.
-
-## 1. API (бесплатный хост)
-
-Пуш в `main` (Railway сам соберёт, если подключён GitHub):
+Нужен SSH: ключ или `$env:VPS_PASSWORD` / `SSHPASS`.
 
 ```powershell
-git push origin main
+cd c:\Users\khame\Desktop\проекты\nezaleika
+$env:VPS_PASSWORD = 'root-пароль-VPS'
+.\scripts\deploy-vps.ps1
 ```
 
-1. [Railway Dashboard](https://railway.com/dashboard) → сервис → дождись Deploy (или **Redeploy**).
-2. Проверка: https://nezaleika.up.railway.app/api/csrf/
-3. Tick: https://nezaleika.up.railway.app/api/push/tick
+Скрипт: собирает PWA (`NUXT_PUBLIC_API_BASE=https://nezaleika.duckdns.org`), заливает API + `web/dist` на `/opt/nezaleika`, перезапускает сервисы.
 
-Variables (минимум):
+Проверка после деплоя:
 
-- `DATABASE_URL` = `${{Postgres.DATABASE_URL}}`
-- `SECRET_KEY`
-- `DEBUG` = `0`
-- `CORS_ALLOWED_ORIGINS` = `https://macallans.github.io`
-- `PUBLIC_BASE_URL` = `https://macallans.github.io/nezaleika`
+1. https://nezaleika.duckdns.org/ — открывается
+2. https://nezaleika.duckdns.org/api/csrf/ — JSON с `csrfToken`
+3. В HTML нет `railway.app` / `github.io`
+
+## Напоминания (push)
+
+VPS всегда online → отдельный keep-alive **не нужен**. Loop в `api/start.sh` / systemd тикает сам.
+
+1. Профиль → время напоминания → сохранить.
+2. Подключить push + «Проверить уведомление» → баннер в шторке.
+3. Один пуш в день после `remind_time`.
+4. Ручной пинок: https://nezaleika.duckdns.org/api/push/tick
+
+Красный кружок с цифрой на иконке — **badge** после открытия приложения, не системный баннер.
+
+## iPhone
+
+1. Safari → **https://nezaleika.duckdns.org/** (не github.io).
+2. Поделиться → **На экран «Домой»**.
+3. Старую иконку с GitHub Pages — удалить.
+4. Профиль → подключить push заново (подписки с другого домена не переносятся).
+5. «Проверить уведомление» → баннер.
+
+## Переменные на VPS (`/opt/nezaleika/.env`)
+
+- `SECRET_KEY`, `DEBUG=0`
+- `ALLOWED_HOSTS=nezaleika.duckdns.org,162.35.245.105`
+- `DATABASE_URL=...`
+- `PUBLIC_BASE_URL=https://nezaleika.duckdns.org`
+- `CORS_ALLOWED_ORIGINS=https://nezaleika.duckdns.org`
 - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_CLAIMS_EMAIL`
 
-Root Dockerfile в корне репо → `api/start.sh` (там бесплатный 15‑мин loop для пушей).
+## Что выключить вручную (один раз)
 
-## 2. PWA — бесплатный ручной деплой
+1. **Railway** — удалить проект/сервис `nezaleika` в [dashboard](https://railway.com/dashboard).
+2. **GitHub Pages** — Settings → Pages → Source: **None** (ветку `gh-pages` можно удалить).
+3. Workflows `deploy-pages` / `keep-alive` / `push-cron` — только `workflow_dispatch` или удалить; хостинг с них не идёт.
 
-Pages Source: **Deploy from a branch** → `gh-pages` / `/`  
-(не GitHub Actions).
+## Импорт данных (если нужно с Railway)
 
 ```powershell
-cd d:\RussM\nezaleika
-.\scripts\deploy-pages.ps1
+$env:NEZALEIKA_USER_PASSWORD = 'пароль_Yana_Артём'
+$env:VPS_PASSWORD = 'root-пароль-VPS'
+.\scripts\migrate-railway-to-vps.ps1
 ```
 
-Или то же руками — см. скрипт [`scripts/deploy-pages.ps1`](scripts/deploy-pages.ps1).
-
-Сайт: https://macallans.github.io/nezaleika/
-
-## 3. Напоминания (бесплатно)
-
-1. Профиль → время (например 13:00) → сохранить.
-2. Подключить push + «Проверить уведомление».
-3. Loop на Railway (`start.sh`, каждые 15 мин) шлёт **один** пуш после `remind_time` (атомарный claim, без дублей).
-4. Snooze «на завтра» пишется на сервер — пуш его уважает.
-5. Ручной пинок: https://nezaleika.up.railway.app/api/push/tick
-6. GitHub Actions cron/keep-alive **выключены по расписанию** (только `workflow_dispatch` → Railway).
-
-## 4. iPhone
-
-1. Safari → https://macallans.github.io/nezaleika/
-2. Поделиться → **На экран «Домой»**.
-3. Профиль → push (iOS 16.4+, только из PWA).
-
-## Если снова захотите Actions (тоже free для public, но сейчас locked)
-
-1. Закрыть billing lock: https://github.com/settings/billing  
-2. Включить только **Deploy PWA** (без keep-alive/cron — они жрут минуты зря).  
-3. Cron по-прежнему лучше оставить в `start.sh` на API.
+На VPS данные уже могут быть — смотри https://nezaleika.duckdns.org/
 
 ## Не делать
 
-- Не включать платные Railway/Render планы «на всякий случай».
-- Не гонять schedule workflows каждые 12–15 мин — это и сожгло Actions.
-- Не деплоить API на платный always-on, пока хватает free/trial.
+- Не деплоить PWA на `gh-pages`.
+- Не указывать `NUXT_PUBLIC_API_BASE` на `*.railway.app`.
+- Не ставить иконку PWA с `macallans.github.io` — только duckdns.

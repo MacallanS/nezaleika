@@ -15,7 +15,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-BASE = os.environ.get('NEZALEIKA_API', 'https://nezaleika-api.onrender.com').rstrip('/')
+BASE = os.environ.get('NEZALEIKA_API', 'https://nezaleika.up.railway.app').rstrip('/')
 PASSWORD = os.environ.get('NEZALEIKA_USER_PASSWORD', '')
 USERNAMES = [name for name in os.environ.get('NEZALEIKA_EXPORT_USERS', 'Yana,Артём').split(',') if name]
 OUT = Path(os.environ.get('NEZALEIKA_EXPORT_PATH', 'exports/household-live.json'))

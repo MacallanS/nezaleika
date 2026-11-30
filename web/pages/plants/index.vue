@@ -30,7 +30,11 @@
             />
             <span class="row__body">
               <strong>{{ p.name }}</strong>
-              <span>{{ p.species_detail?.name_ru }} · раз в {{ pluralDays(p.interval_days) }}</span>
+              <span>
+                {{ p.species_detail?.name_ru }}
+                <template v-if="p.is_wick"> · Фитиль</template>
+                · раз в {{ pluralDays(p.interval_days) }}
+              </span>
             </span>
             <span class="row__status" :class="`row__status--${p.status}`">{{ statusText(p) }}</span>
           </NuxtLink>

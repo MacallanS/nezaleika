@@ -103,6 +103,7 @@ const board = computed(() => {
     from: props.from,
     to: props.to,
     today: props.today,
+    plants: props.plants,
     snoozed: props.snoozed,
     overdueBanner: props.overdueBanner,
   })
@@ -117,6 +118,7 @@ const fallback: PlantInfo = {
   species_name: '',
   room: '',
   photo_url: null,
+  is_wick: false,
   interval_days: 0,
   last_watered_at: null,
   last_watered_by: '',

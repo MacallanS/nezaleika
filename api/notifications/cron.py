@@ -62,8 +62,18 @@ def today_payload(plants, *, on_date: date | None = None) -> dict:
     if extra > 0:
         names += f' и ещё {extra}'
     overdue = sum(1 for p in plants if watering_status(p, on_date) == 'overdue')
-    title = f'Сегодня надо полить {names}'
-    body = f'Просрочено: {overdue}' if overdue else 'Откройте, чтобы отметить полив.'
+    wick_flags = [bool(getattr(p, 'is_wick', False)) for p in plants]
+    all_wick = all(wick_flags)
+    any_wick = any(wick_flags)
+    if all_wick:
+        title = f'Сегодня залить фитиль у {names}'
+        body = f'Просрочено: {overdue}' if overdue else 'Долейте воду в резервуар.'
+    elif any_wick:
+        title = f'Сегодня: полить / залить {names}'
+        body = f'Просрочено: {overdue}' if overdue else 'Полив грунта и заливка фитиля.'
+    else:
+        title = f'Сегодня надо полить {names}'
+        body = f'Просрочено: {overdue}' if overdue else 'Откройте, чтобы отметить полив.'
     return {
         'title': title,
         'body': body,

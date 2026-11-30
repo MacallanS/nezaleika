@@ -67,14 +67,22 @@
         v-if="datePrompt"
         :date="datePrompt"
         :max="todayIso"
+        :wick="plant.is_wick"
         @close="datePrompt = ''"
         @confirm="confirmOverdue"
+      />
+      <WickSheet
+        v-if="wickSheetOpen"
+        :initial-days="wickSheetDays"
+        @close="onWickSheetClose"
+        @confirm="onWickSheetConfirm"
       />
 
       <section class="card">
         <h1 class="detail__name">{{ plant.name }}</h1>
         <p class="detail__species">
           {{ plant.species_detail?.name_ru }}<template v-if="plant.room"> · {{ plant.room }}</template>
+          <span v-if="plant.is_wick" class="detail__wick-badge">Фитиль</span>
         </p>
         <p class="detail__due" :class="`detail__due--${plant.status}`">{{ dueText }}</p>
         <p class="detail__hint">{{ plant.season_hint }}</p>
@@ -90,7 +98,13 @@
         </button>
 
         <div class="detail__past">
-          <input v-model="pastDate" type="date" class="detail__date" :max="todayIso" aria-label="Дата полива" />
+          <input
+            v-model="pastDate"
+            type="date"
+            class="detail__date"
+            :max="todayIso"
+            :aria-label="plant.is_wick ? 'Дата заливки' : 'Дата полива'"
+          />
           <button type="button" class="detail__past-btn" :disabled="!pastDate || busy" @click="waterPast">
             Записать за дату
           </button>
@@ -104,18 +118,21 @@
 
       <section class="card card--flush">
         <h2 class="card__title card__title--pad">История</h2>
-        <p v-if="!waterings.length" class="detail__empty">Поливов ещё не было</p>
+        <p v-if="!waterings.length" class="detail__empty">
+          {{ plant.is_wick ? 'Заливок ещё не было' : 'Поливов ещё не было' }}
+        </p>
         <ul v-else class="history">
           <li v-for="w in waterings" :key="w.id" class="history__row">
             <span class="history__dot" aria-hidden="true" />
             <div class="history__text">
               <strong>{{ formatWatered(w.watered_at) }}</strong>
               <span v-if="w.watered_by_name">{{ w.watered_by_name }}</span>
+              <span class="history__kind">{{ plant.is_wick ? 'Заливка' : 'Полив' }}</span>
             </div>
             <button
               type="button"
               class="history__del"
-              :aria-label="`Удалить полив ${formatWatered(w.watered_at)}`"
+              :aria-label="`Удалить ${plant.is_wick ? 'заливку' : 'полив'} ${formatWatered(w.watered_at)}`"
               @click="removeWatering(w.id)"
             >
               ×
@@ -138,7 +155,31 @@
           />
           <AuthRRInputText v-model="form.room" label="Где стоит" placeholder="Кухня, спальня…" />
           <AuthRRInputText v-model="form.note" label="Заметка" />
-          <div class="seasons">
+
+          <label class="detail__wick-row">
+            <span>
+              <strong>Фитильный полив</strong>
+              <em>Напоминаем залить резервуар</em>
+            </span>
+            <input
+              class="nz-switch"
+              type="checkbox"
+              :checked="plant.is_wick"
+              :disabled="saving || busy"
+              @change="onWickToggle"
+            />
+          </label>
+          <button
+            v-if="plant.is_wick"
+            type="button"
+            class="detail__wick-interval"
+            :disabled="saving || busy"
+            @click="openWickSheet(false)"
+          >
+            Интервал фитиля: каждые {{ pluralDays(plant.interval_days) }}
+          </button>
+
+          <div v-if="!plant.is_wick" class="seasons">
             <p class="seasons__title">Полив по сезонам</p>
             <p class="seasons__hint">Пустое поле — как у вида.</p>
             <label v-for="season in seasonFields" :key="season.key" class="seasons__field">
@@ -170,6 +211,7 @@ import { AuthRRButton, AuthRRInputText } from 'bibli/shared/ui/rr'
 import HabitHeatmap from '~/components/planner/HabitHeatmap.vue'
 import WaterDateSheet from '~/components/planner/WaterDateSheet.vue'
 import SpeciesPhotoPreview from '~/components/plants/SpeciesPhotoPreview.vue'
+import WickSheet from '~/components/plants/WickSheet.vue'
 import type { PlantDetail, PlantStats, WateringRecord } from '~/stores/plants'
 import { ensureAuth, getApi } from '~/utils/api'
 import { formatDayMonth, isoDate, pluralDays, relativeDayLabel } from '~/utils/dates'
@@ -201,6 +243,9 @@ const busy = ref(false)
 const saving = ref(false)
 const pastDate = ref('')
 const datePrompt = ref('')
+const wickSheetOpen = ref(false)
+const wickSheetDays = ref(14)
+const wickSheetWasOff = ref(false)
 const todayIso = isoDate(new Date())
 type SeasonKey = 'spring_days' | 'summer_days' | 'autumn_days' | 'winter_days'
 const seasonFields: { key: SeasonKey; label: string }[] = [
@@ -228,18 +273,24 @@ const canWaterNow = computed(() => {
 })
 
 const waterButtonLabel = computed(() => {
-  if (wateredToday.value) return 'Полито сегодня'
-  if (!plant.value) return 'Полил сейчас'
-  if (plant.value.status === 'overdue' || plant.value.status === 'due_today') return 'Полил сейчас'
-  return `Следующий полив ${formatDayMonth(plant.value.next_due)}`
+  const wick = plant.value?.is_wick
+  if (wateredToday.value) return wick ? 'Залито сегодня' : 'Полито сегодня'
+  if (!plant.value) return wick ? 'Залил резервуар' : 'Полил сейчас'
+  if (plant.value.status === 'overdue' || plant.value.status === 'due_today') {
+    return wick ? 'Залил резервуар' : 'Полил сейчас'
+  }
+  return wick
+    ? `Следующая заливка ${formatDayMonth(plant.value.next_due)}`
+    : `Следующий полив ${formatDayMonth(plant.value.next_due)}`
 })
 
 const dueText = computed(() => {
   const p = plant.value
   if (!p) return ''
   if (p.status === 'overdue') return `Просрочено на ${pluralDays(-p.days_until)}`
-  if (p.status === 'due_today') return 'Полить сегодня'
-  return `Следующий полив: ${relativeDayLabel(p.next_due, todayIso).toLowerCase()} (${formatDayMonth(p.next_due)})`
+  if (p.status === 'due_today') return p.is_wick ? 'Залить сегодня' : 'Полить сегодня'
+  const when = `${relativeDayLabel(p.next_due, todayIso).toLowerCase()} (${formatDayMonth(p.next_due)})`
+  return p.is_wick ? `Следующая заливка: ${when}` : `Следующий полив: ${when}`
 })
 
 async function load() {
@@ -337,8 +388,75 @@ function waterPast() {
 }
 
 function removeWatering(wateringId: number) {
-  if (!confirm('Удалить эту запись полива?')) return
+  const label = plant.value?.is_wick ? 'заливки' : 'полива'
+  if (!confirm(`Удалить эту запись ${label}?`)) return
   void run(() => unwater(wateringId))
+}
+
+function openWickSheet(fromToggleOff: boolean) {
+  const p = plant.value
+  wickSheetWasOff.value = fromToggleOff
+  wickSheetDays.value = p?.interval_days || speciesInterval('summer_days') || 14
+  wickSheetOpen.value = true
+}
+
+function onWickToggle(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  if (checked) {
+    openWickSheet(true)
+    return
+  }
+  void disableWick()
+}
+
+function onWickSheetClose() {
+  wickSheetOpen.value = false
+  wickSheetWasOff.value = false
+}
+
+async function onWickSheetConfirm(days: number) {
+  wickSheetOpen.value = false
+  const fromToggle = wickSheetWasOff.value
+  wickSheetWasOff.value = false
+  await saveWickMode(true, days)
+  if (fromToggle) notify('Фитильный полив включён')
+  else notify('Интервал фитиля обновлён')
+}
+
+async function disableWick() {
+  await saveWickMode(false, null)
+  notify('Обычный полив — интервалы вида')
+}
+
+async function saveWickMode(isWick: boolean, days: number | null) {
+  if (saving.value || !plant.value) return
+  saving.value = true
+  try {
+    await ensureAuth()
+    const body: Record<string, unknown> = { is_wick: isWick }
+    if (isWick && days != null) {
+      body.spring_days = days
+      body.summer_days = days
+      body.autumn_days = days
+      body.winter_days = days
+    } else if (!isWick) {
+      body.spring_days = null
+      body.summer_days = null
+      body.autumn_days = null
+      body.winter_days = null
+    }
+    const { data } = await getApi().patch<PlantDetail>(`/api/plants/${id.value}/`, body)
+    plant.value = data
+    for (const season of seasonFields) {
+      const own = data[season.key]
+      form[season.key] = own == null ? '' : String(own)
+    }
+    void plants.refreshAll()
+  } catch {
+    notify('Не удалось сохранить режим полива', 'error')
+  } finally {
+    saving.value = false
+  }
 }
 
 async function onPhoto(e: Event) {
@@ -365,12 +483,15 @@ async function save() {
   try {
     await ensureAuth()
     const nickname = form.name.trim()
-    const { data } = await getApi().patch<PlantDetail>(`/api/plants/${id.value}/`, {
+    const body: Record<string, unknown> = {
       name: nickname || plant.value?.species_detail?.name_ru || form.name,
       room: form.room.trim(),
       note: form.note.trim(),
-      ...seasonPayload(),
-    })
+    }
+    if (!plant.value?.is_wick) {
+      Object.assign(body, seasonPayload())
+    }
+    const { data } = await getApi().patch<PlantDetail>(`/api/plants/${id.value}/`, body)
     plant.value = data
     form.name = data.name
     void plants.refreshAll()
@@ -533,6 +654,55 @@ function goBack() {
   color: #7b868c;
   font-size: 14px;
 }
+.detail__wick-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  font-size: 11px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.detail__wick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 10px;
+  padding: 12px 0;
+  border-top: 1px solid #eef2f0;
+  border-bottom: 1px solid #eef2f0;
+}
+.detail__wick-row span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.detail__wick-row strong {
+  font-size: 15px;
+}
+.detail__wick-row em {
+  font-style: normal;
+  font-size: 12px;
+  color: #7b868c;
+  font-weight: 500;
+}
+.detail__wick-interval {
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid #dfe4e1;
+  border-radius: 12px;
+  background: #f7faf8;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: #2e7d32;
+  text-align: left;
+  cursor: pointer;
+}
 .detail__due {
   margin: 12px 0 0;
   font-size: 15px;
@@ -632,6 +802,9 @@ function goBack() {
 .history__text span {
   font-size: 12.5px;
   color: #7b868c;
+}
+.history__kind {
+  font-weight: 600;
 }
 .history__del {
   width: 36px;

@@ -56,8 +56,8 @@ export default defineNuxtConfig({
         { rel: 'icon', href: `${basePath}icons/icon-192.png`, type: 'image/png', sizes: '192x192' },
         { rel: 'apple-touch-icon', href: `${basePath}icons/apple-touch.png` },
         { rel: 'manifest', href: `${basePath}manifest.webmanifest` },
-        { rel: 'dns-prefetch', href: 'https://nezaleika.up.railway.app' },
-        { rel: 'preconnect', href: 'https://nezaleika.up.railway.app', crossorigin: '' },
+        { rel: 'dns-prefetch', href: 'https://nezaleika.duckdns.org' },
+        { rel: 'preconnect', href: 'https://nezaleika.duckdns.org', crossorigin: '' },
       ],
     },
   },
@@ -189,7 +189,7 @@ export default defineNuxtConfig({
       runtimeCaching: [
         {
           // Content-addressed photo URLs never change.
-          urlPattern: /^https:\/\/nezaleika\.up\.railway\.app\/api\/photos\/.*/i,
+          urlPattern: /^https:\/\/nezaleika\.duckdns\.org\/api\/photos\/.*/i,
           handler: 'CacheFirst',
           options: {
             cacheName: 'plant-photos',
@@ -198,12 +198,11 @@ export default defineNuxtConfig({
           },
         },
         {
-          urlPattern: /^https:\/\/nezaleika\.up\.railway\.app\/api\/.*/i,
+          urlPattern: /^https:\/\/nezaleika\.duckdns\.org\/api\/.*/i,
           handler: 'NetworkFirst',
           options: {
             cacheName: 'api-cache',
-            // Cold start can exceed 8s — wait longer before falling back.
-            networkTimeoutSeconds: 45,
+            networkTimeoutSeconds: 20,
             expiration: { maxEntries: 64, maxAgeSeconds: 300 },
           },
         },

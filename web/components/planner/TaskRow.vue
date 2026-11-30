@@ -32,7 +32,11 @@
         type="button"
         class="task__check"
         :class="{ 'task__check--busy': busy, 'task__check--done': done }"
-        :aria-label="done ? `Отменить полив: ${plant.name}` : `Отметить политым: ${plant.name}`"
+        :aria-label="
+          done
+            ? `Отменить ${plant.is_wick ? 'заливку' : 'полив'}: ${plant.name}`
+            : `Отметить ${plant.is_wick ? 'залитым' : 'политым'}: ${plant.name}`
+        "
         :aria-pressed="done"
         @click.stop="onCheck"
       >
@@ -55,7 +59,7 @@
             stroke-linejoin="round"
           />
         </svg>
-        <span class="task__check-label">{{ done ? 'Отменить' : 'Полил' }}</span>
+        <span class="task__check-label">{{ done ? 'Отменить' : plant.is_wick ? 'Залил' : 'Полил' }}</span>
       </button>
       <span v-else-if="done" class="task__check task__check--done task__check--locked" aria-hidden="true">
         <svg viewBox="0 0 24 24" class="task__icon">
@@ -68,11 +72,14 @@
             stroke-linejoin="round"
           />
         </svg>
-        <span class="task__check-label">Полито</span>
+        <span class="task__check-label">{{ plant.is_wick ? 'Залито' : 'Полито' }}</span>
       </span>
 
       <button type="button" class="task__main" :aria-label="`Открыть ${plant.name}`" @click="onOpen">
-        <span class="task__title">{{ plant.name }}</span>
+        <span class="task__title">
+          {{ plant.name }}
+          <span v-if="plant.is_wick" class="task__wick">Фитиль</span>
+        </span>
         <span class="task__meta">
           <span v-if="dueLabel" class="task__due">{{ dueLabel }}</span>
           <span v-if="plant.room">{{ plant.room }}</span>
@@ -80,7 +87,11 @@
         </span>
       </button>
 
-      <span v-if="doneBy" class="task__who" :title="`Полил(а): ${doneBy}`">{{ doneBy.slice(0, 1) }}</span>
+      <span
+        v-if="doneBy"
+        class="task__who"
+        :title="`${plant.is_wick ? 'Залил(а)' : 'Полил(а)'}: ${doneBy}`"
+      >{{ doneBy.slice(0, 1) }}</span>
       <PlantThumb
         class="task__thumb"
         :photo-url="plant.photo_url"
@@ -309,14 +320,25 @@ function onOpen() {
 }
 .task__title {
   max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 16px;
   font-weight: 600;
   line-height: 1.25;
   color: #1c2326;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   transition: color 0.2s;
+}
+.task__wick {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e8f5e9;
+  color: #2e7d32;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
 }
 .task--done .task__title {
   color: #5f6b70;
