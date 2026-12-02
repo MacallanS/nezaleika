@@ -33,14 +33,25 @@ function Clear-AskPass {
 }
 
 function Invoke-Ssh([string]$RemoteBash) {
+  # PowerShell pipes CRLF into ssh stdin; remote mkdir then creates "nginx\r".
+  $clean = ($RemoteBash -replace "`r", '').TrimEnd() + "`n"
+  $tmpSh = Join-Path $env:TEMP ("nz-ssh-" + [guid]::NewGuid().ToString('n') + '.sh')
   $common = @('-o', 'StrictHostKeyChecking=accept-new')
   if (Enable-AskPass) {
     $common += @('-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no')
   } else {
     $common += @('-o', 'BatchMode=yes')
   }
-  $RemoteBash | ssh @common $Target bash
-  if ($LASTEXITCODE -ne 0) { throw "ssh failed: $LASTEXITCODE" }
+  try {
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($tmpSh, $clean, $utf8)
+    scp @common $tmpSh "${Target}:/tmp/nz-run.sh"
+    if ($LASTEXITCODE -ne 0) { throw "scp remote script failed: $LASTEXITCODE" }
+    ssh @common $Target 'bash /tmp/nz-run.sh; ec=$?; rm -f /tmp/nz-run.sh; exit $ec'
+    if ($LASTEXITCODE -ne 0) { throw "ssh failed: $LASTEXITCODE" }
+  } finally {
+    Remove-Item -Force -ErrorAction SilentlyContinue $tmpSh
+  }
 }
 
 function Send-File([string]$Local, [string]$Remote) {
