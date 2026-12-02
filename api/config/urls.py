@@ -25,8 +25,10 @@ from plants.views import (
     PlantSpeciesListView,
     UserPlantViewSet,
     WateringDestroyView,
+    WidgetCardsView,
     WidgetNextView,
     WidgetTextView,
+    WidgetWaterView,
 )
 
 router = DefaultRouter()
@@ -46,6 +48,8 @@ urlpatterns = [
     path('api/calendar', CalendarView.as_view()),
     path('api/widget/next', WidgetNextView.as_view()),
     path('api/widget/text', WidgetTextView.as_view()),
+    path('api/widget/cards', WidgetCardsView.as_view()),
+    path('api/widget/water', WidgetWaterView.as_view()),
     path('api/dashboard', DashboardView.as_view()),
     path('api/waterings/<int:pk>', WateringDestroyView.as_view()),
     path('api/photos/<int:pk>/<str:digest>.jpg', PlantPhotoView.as_view()),

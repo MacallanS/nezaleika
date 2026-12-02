@@ -47,16 +47,16 @@ npm run dev
 
 Утренние напоминания: `send_scheduled_push` на VPS (не засыпает). Локально: `python manage.py crontab add` / `send_scheduled_push`.
 
-## Виджет iPhone (текст на Домой)
+## Виджет iPhone (фото + полив)
 
-Настоящий WidgetKit без своего приложения в App Store недоступен. Чтобы **сразу видеть** «кого полить» на экране Домой — **Scriptable** (бесплатно в Store; Незалейку туда класть не нужно):
+Настоящий WidgetKit без своего приложения в App Store недоступен. Виджет на Домой — через **Scriptable** (iOS 17+, размер Medium):
 
 1. Установите [Scriptable](https://apps.apple.com/app/scriptable/id1405459188).
 2. PWA → **Профиль** → **Скопировать скрипт Scriptable**.
 3. Scriptable → «+» → вставьте → имя «Незалейка».
-4. Домой → виджет **Scriptable** → выберите «Незалейка».
+4. Домой → виджет **Scriptable** (средний) → «Незалейка».
 
-Тап по виджету открывает Незалейку. API: `GET /api/widget/text?token=…` → `Полить сегодня: …` / `Сегодня всё полито`.
+На виджете: фото, имя, кнопка **✓** (полить). API: `GET /api/widget/cards?token=…`, полив `GET /api/widget/water?token=…&plant_id=…`.
 
 ## Docker
 

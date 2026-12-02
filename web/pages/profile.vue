@@ -59,14 +59,14 @@
     <section class="nz-card nz-card--pad profile__widget" aria-label="Виджет на iPhone">
       <h2 class="nz-card__title">Виджет на iPhone</h2>
       <p class="nz-hint profile__widget-lead">
-        Текст «кого полить» прямо на экране Домой — через приложение
-        <strong>Scriptable</strong> (бесплатно в App Store). Незалейку в Store выкладывать не нужно.
+        На Домой: фото, имена и галочка «полил» — через <strong>Scriptable</strong>
+        (бесплатно в App Store, нужен iOS&nbsp;17+, виджет Medium).
       </p>
       <ol class="profile__widget-steps">
-        <li>Установите <strong>Scriptable</strong> из App Store.</li>
-        <li>Нажмите кнопку ниже — скопируется готовый скрипт с вашим токеном.</li>
-        <li>Scriptable → «+» → вставьте → сохраните как «Незалейка».</li>
-        <li>Домой → виджет <strong>Scriptable</strong> → выберите скрипт «Незалейка».</li>
+        <li>Установите <strong>Scriptable</strong>.</li>
+        <li>«Скопировать скрипт» → Scriptable → «+» → вставьте → имя «Незалейка».</li>
+        <li>Домой → виджет Scriptable <strong>среднего</strong> размера → «Незалейка».</li>
+        <li>Нажмите <strong>✓</strong> у растения — отметится полив и виджет обновится.</li>
       </ol>
       <div class="profile__widget-actions">
         <AuthRRButton type="button" :disabled="!widgetUrlWithToken" @click="copyScriptable">

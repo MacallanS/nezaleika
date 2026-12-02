@@ -10,7 +10,7 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from plants.models import PlantSpecies, UserPlant
+from plants.models import PlantSpecies, UserPlant, WateringEvent
 from plants.queries import household_plants_queryset, household_waterings_queryset
 from plants.serializers import (
     FeedPlantSerializer,
@@ -307,6 +307,103 @@ class WidgetTextView(APIView):
     def get(self, request):
         plants = list(household_plants_queryset())
         return HttpResponse(widget_text_body(plants), content_type='text/plain; charset=utf-8')
+
+
+def widget_due_plants(limit: int = 4) -> list:
+    plants = list(household_plants_queryset())
+    plants.sort(key=lambda p: feed_sort_key(p))
+    due = [p for p in plants if watering_status(p) in ('overdue', 'due_today')]
+    return due[:limit]
+
+
+def widget_card_photo_url(plant, request) -> str | None:
+    url = plant_photo_url(plant, request)
+    if url:
+        return url
+    species = getattr(plant, 'species', None)
+    raw = (getattr(species, 'image_url', None) or '').strip()
+    if not raw:
+        return None
+    if raw.startswith('http://') or raw.startswith('https://'):
+        return raw
+    if request:
+        return request.build_absolute_uri(raw if raw.startswith('/') else f'/{raw}')
+    return raw if raw.startswith('/') else f'/{raw}'
+
+
+class WidgetCardsView(APIView):
+    """JSON cards for Scriptable: photo + name + id for due plants."""
+
+    authentication_classes = [QueryTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        cards = []
+        for p in widget_due_plants(4):
+            cards.append(
+                {
+                    'id': p.id,
+                    'name': p.name,
+                    'status': watering_status(p),
+                    'is_wick': bool(p.is_wick),
+                    'photo_url': widget_card_photo_url(p, request),
+                }
+            )
+        return Response({'plants': cards, 'empty_text': 'Сегодня всё полито'})
+
+
+class WidgetWaterView(APIView):
+    """Mark plant watered from Scriptable button (GET or POST + ?token=&plant_id=)."""
+
+    authentication_classes = [QueryTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        return self._water(request)
+
+    def get(self, request):
+        return self._water(request)
+
+    def _water(self, request):
+        raw = request.query_params.get('plant_id') or request.data.get('plant_id')
+        try:
+            plant_id = int(raw)
+        except (TypeError, ValueError):
+            return Response({'detail': 'Нужен plant_id.'}, status=status.HTTP_400_BAD_REQUEST)
+        plant = household_plants_queryset().filter(pk=plant_id).first()
+        if plant is None:
+            return Response({'detail': 'Растение не найдено.'}, status=status.HTTP_404_NOT_FOUND)
+
+        watered_at = timezone.now()
+        day = local_date(watered_at)
+        today = timezone.localdate()
+        with transaction.atomic():
+            plant = household_plants_queryset().select_for_update().get(pk=plant_id)
+            existing = list(plant.waterings.all())
+            if any(local_date(w.watered_at) == day for w in existing):
+                return Response({'ok': True, 'detail': 'Уже полито сегодня.', 'already': True})
+            if existing and day >= today:
+                st = watering_status(plant)
+                if st in ('ok', 'due_soon'):
+                    return Response(
+                        {'detail': 'Ещё рано поливать.'},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            event = WateringEvent.objects.create(
+                user_plant=plant,
+                watered_at=watered_at,
+                watered_by=request.user,
+            )
+        return Response(
+            {
+                'ok': True,
+                'already': False,
+                'watering_id': event.id,
+                'plant_id': plant.id,
+                'name': plant.name,
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class DashboardView(APIView):

@@ -325,6 +325,20 @@ class PhotoTests(ApiTestBase):
         self.assertEqual(res.content.decode('utf-8'), 'Сегодня всё полито')
         self.assertEqual(anon.get('/api/widget/text').status_code, 401)
 
+    def test_widget_cards_and_water(self):
+        due = self.plant(TODAY - timedelta(days=20), 'Old')
+        token = Token.objects.get(user=self.user)
+        anon = APIClient()
+        cards = anon.get('/api/widget/cards', {'token': token.key})
+        self.assertEqual(cards.status_code, 200)
+        self.assertEqual(len(cards.data['plants']), 1)
+        self.assertEqual(cards.data['plants'][0]['name'], 'Old')
+        watered = anon.get('/api/widget/water', {'token': token.key, 'plant_id': due.id})
+        self.assertIn(watered.status_code, (200, 201))
+        self.assertTrue(watered.data.get('ok'))
+        cards2 = anon.get('/api/widget/cards', {'token': token.key})
+        self.assertEqual(cards2.data['plants'], [])
+
 
 class StatsTests(ScheduleTestBase):
     def test_streak_and_rate(self):
