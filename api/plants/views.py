@@ -20,6 +20,7 @@ from plants.serializers import (
     plant_photo_url,
 )
 from plants.services.photos import InvalidPhoto, decode_data_url, photo_digest, photo_to_data_url
+from accounts.query_token_auth import QueryTokenAuthentication
 from plants.services.schedule import (
     display_name,
     feed_sort_key,
@@ -299,6 +300,8 @@ def widget_text_body(plants: list) -> str:
 
 
 class WidgetTextView(APIView):
+    # Query ?token= for Shortcuts (no headers); Authorization: Token … still works.
+    authentication_classes = [QueryTokenAuthentication]
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

@@ -316,6 +316,15 @@ class PhotoTests(ApiTestBase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.content.decode('utf-8'), 'Сегодня всё полито')
 
+    def test_widget_text_accepts_query_token(self):
+        self.plant(TODAY)
+        token = Token.objects.get(user=self.user)
+        anon = APIClient()
+        res = anon.get('/api/widget/text', {'token': token.key})
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.content.decode('utf-8'), 'Сегодня всё полито')
+        self.assertEqual(anon.get('/api/widget/text').status_code, 401)
+
 
 class StatsTests(ScheduleTestBase):
     def test_streak_and_rate(self):
