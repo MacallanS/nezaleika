@@ -59,21 +59,26 @@
     <section class="nz-card nz-card--pad profile__widget" aria-label="Виджет на iPhone">
       <h2 class="nz-card__title">Виджет на iPhone</h2>
       <p class="nz-hint profile__widget-lead">
-        Без App Store и без заголовков: одна ссылка с токеном.
+        Текст «кого полить» прямо на экране Домой — через приложение
+        <strong>Scriptable</strong> (бесплатно в App Store). Незалейку в Store выкладывать не нужно.
       </p>
       <ol class="profile__widget-steps">
-        <li>Скопируйте ссылку кнопкой ниже.</li>
-        <li>«Команды» → новая команда → «Получить содержимое URL» → вставьте ссылку, метод GET.</li>
-        <li>Добавьте «Показать результат» (или «Показать оповещение»).</li>
-        <li>На экран «Домой» → виджет «Команды» → выберите эту команду.</li>
+        <li>Установите <strong>Scriptable</strong> из App Store.</li>
+        <li>Нажмите кнопку ниже — скопируется готовый скрипт с вашим токеном.</li>
+        <li>Scriptable → «+» → вставьте → сохраните как «Незалейка».</li>
+        <li>Домой → виджет <strong>Scriptable</strong> → выберите скрипт «Незалейка».</li>
       </ol>
-      <p class="profile__widget-url">{{ widgetUrlWithToken || 'Войдите ещё раз — нужен токен' }}</p>
       <div class="profile__widget-actions">
-        <AuthRRButton type="button" :disabled="!widgetUrlWithToken" @click="copyWidgetUrl">
-          {{ urlCopied ? 'Скопировано' : 'Скопировать ссылку виджета' }}
+        <AuthRRButton type="button" :disabled="!widgetUrlWithToken" @click="copyScriptable">
+          {{ scriptCopied ? 'Скопировано' : 'Скопировать скрипт Scriptable' }}
+        </AuthRRButton>
+        <AuthRRButton type="button" variant="neutral-secondary" :disabled="!widgetUrlWithToken" @click="copyWidgetUrl">
+          {{ urlCopied ? 'Скопировано' : 'Только ссылку API' }}
         </AuthRRButton>
       </div>
-      <p class="nz-hint">Ссылка как пароль: никому не отправляйте. После «Выйти» зайдите снова и обновите команду.</p>
+      <p class="nz-hint">
+        Скрипт содержит токен — никому не отправляйте. После «Выйти» скопируйте скрипт снова и обновите в Scriptable.
+      </p>
     </section>
 
     <section class="nz-card">
@@ -119,6 +124,7 @@
 import { icons } from 'bibli/shared/assets/icons'
 import { AuthRRButton, AuthRRInputText, RrBottomSheet } from 'bibli/shared/ui/rr'
 import { notify } from '~/utils/toast'
+import { buildScriptableWidgetScript } from '~/utils/scriptableWidget'
 
 const auth = useAuthStore()
 const config = useRuntimeConfig()
@@ -137,7 +143,9 @@ const pushBlocked = ref(false)
 const pushStatusText = ref('Проверяем push…')
 const pushHint = ref('На iPhone: Поделиться → На экран «Домой», откройте иконку и подключите push.')
 const urlCopied = ref(false)
+const scriptCopied = ref(false)
 let urlCopyTimer: ReturnType<typeof setTimeout> | null = null
+let scriptCopyTimer: ReturnType<typeof setTimeout> | null = null
 
 const displayName = computed(() => auth.user?.first_name || auth.user?.username || 'Профиль')
 const initials = computed(() => (displayName.value.trim().slice(0, 1) || 'Н').toUpperCase())
@@ -221,6 +229,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
   if (urlCopyTimer) clearTimeout(urlCopyTimer)
+  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
 })
 
 async function copyText(value: string): Promise<boolean> {
@@ -243,7 +252,35 @@ async function copyWidgetUrl() {
   urlCopyTimer = setTimeout(() => {
     urlCopied.value = false
   }, 2000)
-  notify('Ссылка виджета скопирована — вставьте в «Получить содержимое URL»')
+  notify('Ссылка API скопирована')
+}
+
+async function copyScriptable() {
+  if (!widgetUrlWithToken.value) {
+    notify('Нет токена — войдите ещё раз', 'warn')
+    return
+  }
+  const openBase = String(config.public.apiBase || '').replace(/\/$/, '')
+  const openUrl =
+    openBase.startsWith('http://') || openBase.startsWith('https://')
+      ? `${openBase}/`
+      : import.meta.client
+        ? `${window.location.origin}/`
+        : 'https://nezaleika.duckdns.org/'
+  const script = buildScriptableWidgetScript({
+    widgetUrl: widgetUrlWithToken.value,
+    openUrl,
+  })
+  if (!(await copyText(script))) {
+    notify('Не удалось скопировать скрипт', 'warn')
+    return
+  }
+  scriptCopied.value = true
+  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
+  scriptCopyTimer = setTimeout(() => {
+    scriptCopied.value = false
+  }, 2000)
+  notify('Скрипт скопирован — вставьте в Scriptable')
 }
 
 async function onSave() {
