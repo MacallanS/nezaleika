@@ -1,27 +1,27 @@
 <template>
-  <div class="sheet" @click.self="emit('close')">
-    <div class="sheet__card" role="dialog" aria-labelledby="wick-sheet-title">
-      <h2 id="wick-sheet-title" class="sheet__title">Фитильный полив</h2>
-      <p class="sheet__hint">Каждые сколько дней доливать воду в резервуар?</p>
-      <label class="sheet__field">
-        <span>Дней</span>
-        <input
-          v-model.number="days"
-          class="sheet__input"
-          type="number"
-          inputmode="numeric"
-          min="1"
-          max="90"
-          aria-label="Интервал заливки в днях"
-        />
-      </label>
-      <button type="button" class="sheet__ok" :disabled="!valid" @click="confirm">Готово</button>
-      <button type="button" class="sheet__cancel" @click="emit('close')">Отмена</button>
-    </div>
-  </div>
+  <NzBottomSheet title-id="wick-sheet-title" @close="emit('close')">
+    <h2 id="wick-sheet-title" class="sheet__title">Фитильный полив</h2>
+    <p class="sheet__hint">Каждые сколько дней доливать воду в резервуар?</p>
+    <label class="sheet__field">
+      <span>Дней</span>
+      <input
+        v-model.number="days"
+        class="sheet__input"
+        type="number"
+        inputmode="numeric"
+        min="1"
+        max="90"
+        aria-label="Интервал заливки в днях"
+      />
+    </label>
+    <button type="button" class="sheet__ok" :disabled="!valid" @click="confirm">Готово</button>
+    <button type="button" class="sheet__cancel" @click="emit('close')">Отмена</button>
+  </NzBottomSheet>
 </template>
 
 <script setup lang="ts">
+import NzBottomSheet from '~/components/shell/NzBottomSheet.vue'
+
 const props = withDefaults(defineProps<{ initialDays?: number }>(), { initialDays: 14 })
 const emit = defineEmits<{ confirm: [days: number]; close: [] }>()
 
@@ -51,21 +51,6 @@ function confirm() {
 </script>
 
 <style scoped>
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(16, 24, 40, 0.4);
-}
-.sheet__card {
-  width: min(480px, 100%);
-  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  background: #fff;
-}
 .sheet__title {
   margin: 0;
   font-size: 18px;
@@ -93,6 +78,7 @@ function confirm() {
   font-size: 18px;
   font-weight: 700;
   background: #fff;
+  box-sizing: border-box;
 }
 .sheet__ok,
 .sheet__cancel {

@@ -1,7 +1,19 @@
 /** PWA SW update helpers — keep installed app on the latest build. */
 
 const SW_UPDATE_APPLIED_KEY = 'nz_pwa_sw_update_applied_at'
-const SW_UPDATE_COOLDOWN_MS = 5 * 60 * 1000
+
+/** Match fintech: short cooldown so a second deploy still lands. */
+export const PWA_SW_UPDATE_COOLDOWN_MS = 45_000
+export const PWA_UPDATE_CHECK_INTERVAL_MS = 10_000
+export const PWA_UPDATE_WATCHDOG_MS = 12_000
+
+export function resolvePwaUpdateCheckIntervalMs(_standalone?: boolean): number {
+  return PWA_UPDATE_CHECK_INTERVAL_MS
+}
+
+export function resolvePwaUpdateWatchdogIntervalMs(_standalone?: boolean): number {
+  return PWA_UPDATE_WATCHDOG_MS
+}
 
 export function hasCacheBustParam(href?: string): boolean {
   if (typeof window === 'undefined') return false
@@ -28,12 +40,13 @@ export function appendCacheBustToUrl(href: string, timestamp = Date.now()): stri
   return `${base}?${parts.join('&')}${hash}`
 }
 
-export function hardReloadWithCacheBust(): void {
+export function hardReloadWithCacheBust(options?: { force?: boolean }): void {
   if (typeof window === 'undefined') return
+  if (!options?.force && hasCacheBustParam()) return
   window.location.replace(appendCacheBustToUrl(window.location.href))
 }
 
-/** Drop `_cb` from the address bar after a successful update reload. */
+/** Drop `_cb` from the address bar after a successful update reload (optional UX). */
 export function stripCacheBustParam(): void {
   if (typeof window === 'undefined' || !hasCacheBustParam()) return
   try {
@@ -49,7 +62,7 @@ export function stripCacheBustParam(): void {
 export function wasSwUpdateAppliedRecently(): boolean {
   try {
     const at = parseInt(localStorage.getItem(SW_UPDATE_APPLIED_KEY) || '0', 10) || 0
-    return at > 0 && Date.now() - at < SW_UPDATE_COOLDOWN_MS
+    return at > 0 && Date.now() - at < PWA_SW_UPDATE_COOLDOWN_MS
   } catch {
     return false
   }
@@ -79,5 +92,14 @@ export function isStandalonePwa(): boolean {
     window.matchMedia('(display-mode: standalone)').matches ||
     // iOS Safari installed PWA
     Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
+  )
+}
+
+export function isIOSClient(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const ua = navigator.userAgent
+  return (
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
   )
 }

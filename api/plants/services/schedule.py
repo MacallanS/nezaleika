@@ -68,15 +68,22 @@ def effective_interval(plant: UserPlant, on_date: date | None = None) -> int:
     return plant.species.interval_for_season(season)
 
 
-def plant_interval_days(plant: UserPlant) -> int:
-    """Interval used for next_due — season of the last watering day (same as next_due_at)."""
-    return effective_interval(plant, local_date(last_watering_at(plant)))
+def plant_interval_days(plant: UserPlant, on_date: date | None = None) -> int:
+    """Interval that won in next_due_at (longer of last-watering season vs today)."""
+    today = on_date or timezone.localdate()
+    last_local_date = local_date(last_watering_at(plant))
+    days_anchor = effective_interval(plant, last_local_date)
+    days_now = effective_interval(plant, today)
+    return max(days_anchor, days_now)
 
 
 def next_due_at(plant: UserPlant, on_date: date | None = None) -> date:
+    """Next due from last watering. Season change must not shorten an in-progress cycle."""
+    today = on_date or timezone.localdate()
     last_local_date = local_date(last_watering_at(plant))
-    days = effective_interval(plant, last_local_date)
-    return last_local_date + timedelta(days=days)
+    due_anchor = last_local_date + timedelta(days=effective_interval(plant, last_local_date))
+    due_now = last_local_date + timedelta(days=effective_interval(plant, today))
+    return max(due_anchor, due_now)
 
 
 def days_until_due(plant: UserPlant, on_date: date | None = None) -> int:
@@ -112,7 +119,7 @@ def feed_sort_key(plant: UserPlant, on_date: date | None = None) -> tuple[int, i
 def planned_dates(plant: UserPlant, start: date, end: date, today: date | None = None) -> list[date]:
     """Future planned waterings in [start, end]. An overdue due date is not repeated here."""
     today = today or timezone.localdate()
-    due = next_due_at(plant)
+    due = next_due_at(plant, today)
     cursor = due if due >= today else today
     if due < today:
         cursor = today + timedelta(days=effective_interval(plant, today))

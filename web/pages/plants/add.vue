@@ -19,12 +19,17 @@
             required
           />
         </AuthRRField>
-        <label class="add-page__wick-row">
+        <label class="add-page__wick-row add-page__wick-row--hero">
           <span>
             <strong>Фитильный полив</strong>
-            <em>{{ isWick ? `Каждые ${wickDays} дн.` : 'Напоминать залить резервуар' }}</em>
+            <em>{{ isWick ? `Каждые ${wickDays} дн.` : 'Включить — напоминать залить резервуар' }}</em>
           </span>
-          <input class="nz-switch" type="checkbox" :checked="isWick" @change="onWickToggle" />
+          <input
+            class="nz-switch"
+            type="checkbox"
+            :checked="isWick || wickPendingEnable"
+            @change="onWickToggle"
+          />
         </label>
         <button v-if="isWick" type="button" class="add-page__wick-edit" @click="wickSheetOpen = true">
           Изменить интервал фитиля
@@ -86,7 +91,7 @@ import { AuthRRButton, AuthRRField, AuthRRInputText } from 'bibli/shared/ui/rr'
 import SpeciesSearchField, { type SpeciesOption } from '~/components/plants/SpeciesSearchField.vue'
 import WickSheet from '~/components/plants/WickSheet.vue'
 import { ensureAuth, getApi } from '~/utils/api'
-import { isoDate } from '~/utils/dates'
+import { isoDate, wateringAtIso } from '~/utils/dates'
 import { illustrationForCategory } from '~/utils/plantIllustrations'
 import { notify } from '~/utils/toast'
 
@@ -118,9 +123,7 @@ function onWickToggle(e: Event) {
 
 function onWickSheetClose() {
   wickSheetOpen.value = false
-  if (wickPendingEnable.value && !isWick.value) {
-    wickPendingEnable.value = false
-  }
+  wickPendingEnable.value = false
 }
 
 function onWickSheetConfirm(days: number) {
@@ -166,13 +169,13 @@ async function submit() {
   try {
     await ensureAuth()
     const api = getApi()
-    const wateredAt = new Date(`${lastWatered.value}T12:00:00`)
+    const wateredAtIso = wateringAtIso(lastWatered.value)
     const displayName = name.value.trim() || selected.value.name_ru
     const form = new FormData()
     form.append('name', displayName)
     form.append('room', room.value.trim())
     form.append('species_id', String(selected.value.id))
-    form.append('added_at', wateredAt.toISOString())
+    form.append('added_at', wateredAtIso)
     form.append('is_wick', isWick.value ? 'true' : 'false')
     if (isWick.value) {
       const n = String(wickDays.value)
@@ -185,10 +188,11 @@ async function submit() {
     const { data } = await api.post<{ id: number }>('/api/plants/', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })
-    const watered = lastWatered.value === todayIso ? new Date() : wateredAt
+    const wateredBody =
+      lastWatered.value === todayIso ? new Date().toISOString() : wateredAtIso
     let wateringSaved = true
     try {
-      await api.post(`/api/plants/${data.id}/waterings/`, { watered_at: watered.toISOString() })
+      await api.post(`/api/plants/${data.id}/waterings/`, { watered_at: wateredBody })
     } catch {
       wateringSaved = false
     }
@@ -238,6 +242,14 @@ onBeforeUnmount(() => {
   margin-top: 4px;
   padding-top: 12px;
   border-top: 1px solid #eef2f0;
+}
+.add-page__wick-row--hero {
+  margin-top: 12px;
+  padding: 14px 12px;
+  border: 1px solid #dfe8e2;
+  border-radius: 14px;
+  background: #f4faf6;
+  border-top-color: #dfe8e2;
 }
 .add-page__wick-row span {
   display: flex;

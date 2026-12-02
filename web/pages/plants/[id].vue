@@ -97,6 +97,29 @@
           {{ waterButtonLabel }}
         </button>
 
+        <label class="detail__wick-row detail__wick-row--hero">
+          <span>
+            <strong>Фитильный полив</strong>
+            <em>{{ plant.is_wick ? `Каждые ${pluralDays(plant.interval_days)}` : 'Напоминать залить резервуар' }}</em>
+          </span>
+          <input
+            class="nz-switch"
+            type="checkbox"
+            :checked="plant.is_wick || wickPendingEnable"
+            :disabled="saving || busy"
+            @change="onWickToggle"
+          />
+        </label>
+        <button
+          v-if="plant.is_wick"
+          type="button"
+          class="detail__wick-interval"
+          :disabled="saving || busy"
+          @click="openWickSheet(false)"
+        >
+          Интервал фитиля: каждые {{ pluralDays(plant.interval_days) }}
+        </button>
+
         <div class="detail__past">
           <input
             v-model="pastDate"
@@ -156,29 +179,6 @@
           <AuthRRInputText v-model="form.room" label="Где стоит" placeholder="Кухня, спальня…" />
           <AuthRRInputText v-model="form.note" label="Заметка" />
 
-          <label class="detail__wick-row">
-            <span>
-              <strong>Фитильный полив</strong>
-              <em>Напоминаем залить резервуар</em>
-            </span>
-            <input
-              class="nz-switch"
-              type="checkbox"
-              :checked="plant.is_wick"
-              :disabled="saving || busy"
-              @change="onWickToggle"
-            />
-          </label>
-          <button
-            v-if="plant.is_wick"
-            type="button"
-            class="detail__wick-interval"
-            :disabled="saving || busy"
-            @click="openWickSheet(false)"
-          >
-            Интервал фитиля: каждые {{ pluralDays(plant.interval_days) }}
-          </button>
-
           <div v-if="!plant.is_wick" class="seasons">
             <p class="seasons__title">Полив по сезонам</p>
             <p class="seasons__hint">Пустое поле — как у вида.</p>
@@ -214,7 +214,7 @@ import SpeciesPhotoPreview from '~/components/plants/SpeciesPhotoPreview.vue'
 import WickSheet from '~/components/plants/WickSheet.vue'
 import type { PlantDetail, PlantStats, WateringRecord } from '~/stores/plants'
 import { ensureAuth, getApi } from '~/utils/api'
-import { formatDayMonth, isoDate, pluralDays, relativeDayLabel } from '~/utils/dates'
+import { formatDayMonth, isoDate, pluralDays, relativeDayLabel, wateringAtIso } from '~/utils/dates'
 import { illustrationForCategory } from '~/utils/plantIllustrations'
 import { notify } from '~/utils/toast'
 
@@ -246,6 +246,7 @@ const datePrompt = ref('')
 const wickSheetOpen = ref(false)
 const wickSheetDays = ref(14)
 const wickSheetWasOff = ref(false)
+const wickPendingEnable = ref(false)
 const todayIso = isoDate(new Date())
 type SeasonKey = 'spring_days' | 'summer_days' | 'autumn_days' | 'winter_days'
 const seasonFields: { key: SeasonKey; label: string }[] = [
@@ -375,14 +376,13 @@ function waterNow() {
 
 function confirmOverdue(iso: string) {
   datePrompt.value = ''
-  void run(() => water(id.value, new Date(`${iso}T12:00:00`).toISOString()))
+  void run(() => water(id.value, wateringAtIso(iso)))
 }
 
 function waterPast() {
   if (!pastDate.value) return
-  const iso = new Date(`${pastDate.value}T12:00:00`).toISOString()
   void run(async () => {
-    await water(id.value, iso)
+    await water(id.value, wateringAtIso(pastDate.value))
     pastDate.value = ''
   })
 }
@@ -396,6 +396,7 @@ function removeWatering(wateringId: number) {
 function openWickSheet(fromToggleOff: boolean) {
   const p = plant.value
   wickSheetWasOff.value = fromToggleOff
+  wickPendingEnable.value = fromToggleOff
   wickSheetDays.value = p?.interval_days || speciesInterval('summer_days') || 14
   wickSheetOpen.value = true
 }
@@ -406,30 +407,46 @@ function onWickToggle(e: Event) {
     openWickSheet(true)
     return
   }
+  wickPendingEnable.value = false
   void disableWick()
 }
 
 function onWickSheetClose() {
   wickSheetOpen.value = false
   wickSheetWasOff.value = false
+  wickPendingEnable.value = false
 }
 
 async function onWickSheetConfirm(days: number) {
   wickSheetOpen.value = false
   const fromToggle = wickSheetWasOff.value
   wickSheetWasOff.value = false
-  await saveWickMode(true, days)
+  // Keep pending ON until PATCH succeeds so the switch does not flash off on iOS/PWA.
+  if (fromToggle) wickPendingEnable.value = true
+  const ok = await saveWickMode(true, days)
+  wickPendingEnable.value = false
+  if (!ok) {
+    if (fromToggle) openWickSheet(true)
+    return
+  }
   if (fromToggle) notify('Фитильный полив включён')
   else notify('Интервал фитиля обновлён')
 }
 
 async function disableWick() {
-  await saveWickMode(false, null)
-  notify('Обычный полив — интервалы вида')
+  const ok = await saveWickMode(false, null)
+  if (ok) notify('Обычный полив — интервалы вида')
 }
 
-async function saveWickMode(isWick: boolean, days: number | null) {
-  if (saving.value || !plant.value) return
+async function saveWickMode(isWick: boolean, days: number | null): Promise<boolean> {
+  if (saving.value) {
+    notify('Сейчас сохраняется другое изменение — подождите', 'warn')
+    return false
+  }
+  if (!plant.value) {
+    notify('Растение ещё не загрузилось', 'warn')
+    return false
+  }
   saving.value = true
   try {
     await ensureAuth()
@@ -452,8 +469,10 @@ async function saveWickMode(isWick: boolean, days: number | null) {
       form[season.key] = own == null ? '' : String(own)
     }
     void plants.refreshAll()
+    return true
   } catch {
     notify('Не удалось сохранить режим полива', 'error')
+    return false
   } finally {
     saving.value = false
   }
@@ -674,6 +693,13 @@ function goBack() {
   padding: 12px 0;
   border-top: 1px solid #eef2f0;
   border-bottom: 1px solid #eef2f0;
+}
+.detail__wick-row--hero {
+  margin: 14px 0 8px;
+  padding: 14px 12px;
+  border: 1px solid #dfe8e2;
+  border-radius: 14px;
+  background: #f4faf6;
 }
 .detail__wick-row span {
   display: flex;

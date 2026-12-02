@@ -39,14 +39,27 @@ $env:VPS_PASSWORD = 'root-пароль-VPS'
 2. https://nezaleika.duckdns.org/api/csrf/ — JSON с `csrfToken`
 3. В HTML нет `railway.app` / `github.io`
 
+## Обновление PWA
+
+После деплоя телефоны сами подтягивают билд:
+- `app-build-id.txt` + watchdog каждые ~12 с
+- `nezaleika-push` не связан с этим; кэш сносит `beginAppUpdateReload`
+- nginx: `index.html` / `sw.js` / `app-build-id.txt` — `no-store` / `no-cache` ([`deploy/nginx-cache-headers.conf`](deploy/nginx-cache-headers.conf))
+
+Откройте PWA один раз после деплоя — возможен splash «Обновляем».
+
 ## Напоминания (push)
 
-VPS всегда online → отдельный keep-alive **не нужен**. Loop в `api/start.sh` / systemd тикает сам.
+VPS всегда online → отдельный keep-alive **не нужен**.  
+Таймер `nezaleika-push.timer` каждую минуту запускает `manage.py send_scheduled_push` (юниты в [`deploy/systemd/`](deploy/systemd/)).
 
 1. Профиль → время напоминания → сохранить.
-2. Подключить push + «Проверить уведомление» → баннер в шторке.
-3. Один пуш в день после `remind_time`.
-4. Ручной пинок: https://nezaleika.duckdns.org/api/push/tick
+2. **На каждом телефоне** (общий аккаунт ок): подключить push + «Проверить уведомление».
+3. Один пуш в день после `remind_time` — уходит **на все** сохранённые устройства.
+4. Выход с телефона снимает только **этот** endpoint, остальные телефоны остаются.
+5. Ручной пинок: https://nezaleika.duckdns.org/api/push/tick
+
+Проверка таймера: `systemctl status nezaleika-push.timer` / `journalctl -u nezaleika-push.service -n 20`.
 
 Красный кружок с цифрой на иконке — **badge** после открытия приложения, не системный баннер.
 

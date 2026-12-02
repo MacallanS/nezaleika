@@ -1,8 +1,22 @@
 import type { CalendarDay, PlantInfo } from '~/stores/plants'
-import { addDays, formatDayMonth, isoDate, parseIsoDate } from '~/utils/dates'
+import { addDays, formatDayMonth, isoDate, parseIsoDate, relativeDayLabel } from '~/utils/dates'
 
 function dueTodayLabel(plant?: PlantInfo): string {
   return plant?.is_wick ? 'залить сегодня' : 'полить сегодня'
+}
+
+/** Short history credit on urgent rows, e.g. "полит вчера". */
+function lastWateredHint(plant: PlantInfo | undefined, today: string): string {
+  if (!plant?.last_watered_at) return ''
+  const day = isoDate(new Date(plant.last_watered_at))
+  const verb = plant.is_wick ? 'залит' : 'полит'
+  return `${verb} ${relativeDayLabel(day, today).toLowerCase()}`
+}
+
+function withHistory(base: string, plant: PlantInfo | undefined, today: string): string {
+  const hint = lastWateredHint(plant, today)
+  if (!hint) return base
+  return base ? `${base} · ${hint}` : hint
 }
 
 export interface BoardRow {
@@ -69,7 +83,7 @@ export function buildBoard(args: {
         doneBy: '',
         wateredAt: '',
         tone: 'overdue',
-        dueLabel: 'просрочено',
+        dueLabel: withHistory('просрочено', plants[String(id)], today),
         snoozable: true,
         past: false,
         checkable: true,
@@ -93,6 +107,8 @@ export function buildBoard(args: {
     if (showOverdueHere) {
       for (const id of unique(bucket?.overdue ?? [])) {
         if (doneIds.has(id) || hiddenOverdue.has(id) || snoozed.has(id)) continue
+        const plant = plants[String(id)]
+        const base = past ? 'пропущено' : dueTodayLabel(plant)
         rows.push({
           key: `o-${iso}-${id}`,
           plantId: id,
@@ -100,7 +116,7 @@ export function buildBoard(args: {
           doneBy: '',
           wateredAt: '',
           tone: 'overdue',
-          dueLabel: past ? 'пропущено' : dueTodayLabel(plants[String(id)]),
+          dueLabel: withHistory(base, plant, today),
           snoozable: iso === today,
           past,
           checkable: true,
@@ -112,15 +128,17 @@ export function buildBoard(args: {
       const isFuture = iso > today
       for (const id of unique(bucket?.planned ?? [])) {
         if (doneIds.has(id) || (overdueBanner && snoozed.has(id))) continue
+        const plant = plants[String(id)]
+        const isToday = iso === today
         rows.push({
           key: `p-${iso}-${id}`,
           plantId: id,
           done: false,
           doneBy: '',
           wateredAt: '',
-          tone: iso === today ? 'today' : 'normal',
-          dueLabel: '',
-          snoozable: iso === today,
+          tone: isToday ? 'today' : 'normal',
+          dueLabel: isToday ? withHistory('', plant, today) : '',
+          snoozable: isToday,
           past: false,
           checkable: !isFuture,
         })

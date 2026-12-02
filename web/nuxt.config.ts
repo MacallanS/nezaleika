@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'fs'
+import { existsSync, readFileSync, statSync } from 'fs'
 import { dirname, resolve } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -16,6 +16,15 @@ const apiTarget = (process.env.NUXT_DEV_API_PROXY_TARGET || 'http://127.0.0.1:80
 const useDevApiProxy = process.env.NODE_ENV !== 'production'
 const appBase = process.env.NUXT_APP_BASE_URL || '/'
 const basePath = appBase.endsWith('/') ? appBase : `${appBase}/`
+
+function readAppBuildId(): string {
+  const buildIdPath = resolve(__dirname, 'public/app-build-id.txt')
+  if (existsSync(buildIdPath)) {
+    return readFileSync(buildIdPath, 'utf-8').trim() || 'dev'
+  }
+  return 'dev'
+}
+const APP_BUILD_ID = readAppBuildId()
 
 function tryResolveBibli(base: string, path: string): string | null {
   const fullPath = resolve(base, path)
@@ -72,6 +81,7 @@ export default defineNuxtConfig({
   runtimeConfig: {
     public: {
       apiBase: process.env.NUXT_PUBLIC_API_BASE ?? (useDevApiProxy ? '' : apiTarget),
+      appBuildId: APP_BUILD_ID,
     },
   },
   alias: {
@@ -134,6 +144,7 @@ export default defineNuxtConfig({
     strategies: 'generateSW',
     injectRegister: 'auto',
     base: basePath,
+    // Do NOT precache app-build-id.txt — NetworkOnly runtimeCaching fetches it fresh.
     includeAssets: ['icons/**/*', 'push-sw.js', 'favicon.ico', 'robots.txt'],
     manifest: {
       name: 'Незалейка',
@@ -145,7 +156,7 @@ export default defineNuxtConfig({
       display: 'standalone',
       orientation: 'portrait',
       scope: basePath,
-      start_url: basePath,
+      start_url: `${basePath}?v=${APP_BUILD_ID}`,
       id: basePath,
       icons: [
         { src: `${basePath}icons/icon-192.png`, sizes: '192x192', type: 'image/png' },
@@ -182,11 +193,23 @@ export default defineNuxtConfig({
       maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
       // Must match a precached shell URL (see manifest: /nezaleika/ or index.html at base).
       navigateFallback: basePath,
-      navigateFallbackDenylist: [/^\/api\//, /\/sw\.js$/, /\/workbox-.*\.js$/],
+      navigateFallbackDenylist: [
+        /^\/api\//,
+        /\/sw\.js$/,
+        /\/workbox-.*\.js$/,
+        /\/app-build-id\.txt$/,
+      ],
       cleanupOutdatedCaches: true,
       clientsClaim: true,
       skipWaiting: true,
       runtimeCaching: [
+        {
+          urlPattern: ({ url }) =>
+            url.pathname === '/app-build-id.txt' ||
+            url.pathname === '/sw.js' ||
+            /^\/workbox-.*\.js$/.test(url.pathname),
+          handler: 'NetworkOnly',
+        },
         {
           // Content-addressed photo URLs never change.
           urlPattern: /^https:\/\/nezaleika\.duckdns\.org\/api\/photos\/.*/i,

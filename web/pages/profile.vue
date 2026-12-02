@@ -137,8 +137,12 @@ async function refreshPushUi() {
   const serverN = st.serverSubscriptions
   pushReady.value = st.subscribed && (serverN == null || serverN > 0)
   pushBlocked.value = Boolean(isIosSafari() && !st.standalone)
-  const serverLabel =
-    serverN == null ? '' : ` · на сервере: ${serverN}`
+  const devicesLabel =
+    serverN == null
+      ? ''
+      : serverN === 1
+        ? ' · 1 устройство'
+        : ` · ${serverN} устройства`
   if (!st.supported) {
     pushStatusText.value = 'Браузер не поддерживает push'
     pushHint.value = 'Откройте Незалейку в Safari и добавьте на экран «Домой».'
@@ -149,8 +153,11 @@ async function refreshPushUi() {
     pushStatusText.value = 'Сервер push не настроен'
     pushHint.value = 'Напишите нам — на сервере нет VAPID-ключей.'
   } else if (pushReady.value) {
-    pushStatusText.value = `Push включён${serverLabel}`
-    pushHint.value = `Ежедневное напоминание около ${prefs.value.remind_time}. «Проверить» сначала обновит подписку.`
+    pushStatusText.value = `Push включён${devicesLabel}`
+    pushHint.value =
+      serverN != null && serverN > 1
+        ? `Оба телефона получают одно напоминание около ${prefs.value.remind_time}. Подключите push на каждом устройстве.`
+        : `Ежедневное напоминание около ${prefs.value.remind_time}. «Проверить» сначала обновит подписку.`
   } else if (st.permission === 'denied') {
     pushStatusText.value = 'Уведомления запрещены в системе'
     pushHint.value = isIosSafari()

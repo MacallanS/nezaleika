@@ -76,4 +76,119 @@
     <p class="nz-boot-shell__subtitle" data-nz-boot-subtitle>Открываем приложение</p>
     <div class="nz-boot-shell__spinner" aria-hidden="true"></div>
   </div>
+  <script>
+    /* Early shell migration: purge stale SW/cache before Vue boots (fintech-style). */
+    (function () {
+      var SHELL_REV = 3
+      var REV_KEY = 'nz_shell_rev'
+      try {
+        if (/[?&]_cb=/.test(location.search || '')) return
+        var el = document.getElementById('nz-boot-shell')
+        function showUpdate() {
+          if (!el) return
+          var t = el.querySelector('[data-nz-boot-title]')
+          var s = el.querySelector('[data-nz-boot-subtitle]')
+          if (t) t.textContent = 'Обновляем приложение'
+          if (s) s.textContent = 'Ставим новую версию Незалейки'
+          el.hidden = false
+          el.classList.add('is-visible')
+          el.setAttribute('aria-busy', 'true')
+        }
+        function bustUrl() {
+          var href = location.href
+          var hashIdx = href.indexOf('#')
+          var hash = hashIdx >= 0 ? href.slice(hashIdx) : ''
+          var withoutHash = hashIdx >= 0 ? href.slice(0, hashIdx) : href
+          var qIdx = withoutHash.indexOf('?')
+          var base = qIdx >= 0 ? withoutHash.slice(0, qIdx) : withoutHash
+          var query = qIdx >= 0 ? withoutHash.slice(qIdx + 1) : ''
+          var parts = query
+            ? query.split('&').filter(function (p) {
+                return p && p.indexOf('_cb=') !== 0
+              })
+            : []
+          parts.push('_cb=' + Date.now())
+          return base + '?' + parts.join('&') + hash
+        }
+        var rev = parseInt(localStorage.getItem(REV_KEY) || '0', 10) || 0
+        var forceShell = rev < SHELL_REV
+        fetch('/app-build-id.txt?t=' + Date.now(), {
+          cache: 'no-store',
+          headers: { 'Cache-Control': 'no-cache' },
+        })
+          .then(function (r) {
+            return r.ok ? r.text() : Promise.reject()
+          })
+          .then(function (raw) {
+            var server = String(raw || '').trim()
+            if (!server || server.length > 64 || /</.test(server)) return
+            var local =
+              localStorage.getItem('app_build_id') || localStorage.getItem('app_version') || ''
+            if (!forceShell && local && local === server) return
+            showUpdate()
+            localStorage.setItem(REV_KEY, String(SHELL_REV))
+            localStorage.setItem('app_build_id', server)
+            localStorage.setItem('app_version', server)
+            var wait = Promise.resolve()
+            if (window.caches && caches.keys) {
+              wait = caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    return caches.delete(k)
+                  }),
+                )
+              })
+            }
+            return wait
+              .then(function () {
+                if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistrations) return
+                return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(
+                    regs.map(function (reg) {
+                      return reg.unregister()
+                    }),
+                  )
+                })
+              })
+              .then(function () {
+                location.replace(bustUrl())
+              })
+          })
+          .catch(function () {
+            if (!forceShell) return
+            showUpdate()
+            try {
+              localStorage.setItem(REV_KEY, String(SHELL_REV))
+            } catch (e) {}
+            var chain = Promise.resolve()
+            if (window.caches && caches.keys) {
+              chain = caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    return caches.delete(k)
+                  }),
+                )
+              })
+            }
+            chain
+              .then(function () {
+                if (!navigator.serviceWorker || !navigator.serviceWorker.getRegistrations) return
+                return navigator.serviceWorker.getRegistrations().then(function (regs) {
+                  return Promise.all(
+                    regs.map(function (reg) {
+                      return reg.unregister()
+                    }),
+                  )
+                })
+              })
+              .then(function () {
+                location.replace(bustUrl())
+              })
+              .catch(function () {
+                location.replace(bustUrl())
+              })
+          })
+      } catch (e) {}
+    })()
+  </script>
 </div>

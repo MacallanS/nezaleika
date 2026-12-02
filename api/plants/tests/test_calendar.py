@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 
 from plants.models import PlantSpecies, UserPlant, WateringEvent
 from plants.queries import household_plants_queryset
-from plants.services.schedule import planned_dates, plant_stats
+from plants.services.schedule import next_due_at, planned_dates, plant_stats, watering_status
 
 TODAY = date(2026, 11, 25)
 
@@ -42,6 +42,7 @@ class PlannedDatesTests(ScheduleTestBase):
     def test_projection_switches_interval_at_season_boundary(self):
         p = self.reload(self.plant(TODAY))
         dates = planned_dates(p, TODAY, date(2026, 12, 20), TODAY)
+        # Nov 25 still autumn → first due Dec 2; from Dec 2 winter steps of 10
         self.assertEqual(dates[0], date(2026, 12, 2))
         self.assertEqual(dates[1], date(2026, 12, 12))
 
@@ -164,10 +165,11 @@ class CalendarApiTests(ApiTestBase):
         plants = self.client.get('/api/agenda').data['plants']
         self.assertEqual(plants[str(p.id)]['category'], 'other')
 
-    def test_plant_season_override_reschedules(self):
-        p = self.plant(TODAY - timedelta(days=7))
-        before = self.client.get('/api/agenda').data
-        self.assertEqual(before['sections']['today'][0]['plant_id'], p.id)
+    def test_plant_season_override_keeps_recent_watering(self):
+        """Shortening the season override must not wipe yesterday's watering into overdue."""
+        yesterday = TODAY - timedelta(days=1)
+        p = self.plant(yesterday)
+        WateringEvent.objects.create(user_plant=p, watered_at=at(yesterday), watered_by=self.user)
         res = self.client.patch(f'/api/plants/{p.id}/', {'autumn_days': 3}, format='json')
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.data['autumn_days'], 3)
@@ -175,18 +177,25 @@ class CalendarApiTests(ApiTestBase):
         self.assertIn('раз в 3', res.data['season_hint'])
         agenda = self.client.get('/api/agenda').data
         self.assertEqual(agenda['plants'][str(p.id)]['interval_days'], 3)
-        self.assertEqual([i['plant_id'] for i in agenda['sections']['overdue']], [p.id])
+        self.assertEqual(agenda['sections']['overdue'], [])
         self.assertEqual(agenda['sections']['today'], [])
+        self.assertEqual(
+            [i['plant_id'] for i in agenda['sections']['tomorrow']],
+            [],
+        )
+        # yesterday + 3 = day after tomorrow → in week
+        self.assertEqual([i['plant_id'] for i in agenda['sections']['week']], [p.id])
+        self.assertEqual(agenda['sections']['week'][0]['days_until'], 2)
 
-    def test_interval_days_matches_last_watering_season(self):
-        # Summer interval 5, autumn 7. Last watered in summer → interval_days=5 even if today is autumn.
+    def test_interval_days_uses_longer_of_last_and_today_season(self):
+        # Summer 5, autumn 7. Last watered in summer, today autumn → max = 7.
         summer_day = date(2026, 8, 20)
         p = self.plant(summer_day)
         WateringEvent.objects.create(user_plant=p, watered_at=at(summer_day), watered_by=self.user)
         info = self.client.get('/api/agenda').data['plants'][str(p.id)]
-        self.assertEqual(info['interval_days'], 5)
+        self.assertEqual(info['interval_days'], 7)
         detail = self.client.get(f'/api/plants/{p.id}/').data
-        self.assertEqual(detail['interval_days'], 5)
+        self.assertEqual(detail['interval_days'], 7)
 
     def test_species_requires_min_query(self):
         self.assertEqual(self.client.get('/api/species').data, [])
@@ -199,6 +208,68 @@ class CalendarApiTests(ApiTestBase):
         self.species.save(update_fields=['name_lat'])
         lat = self.client.get('/api/species', {'q': 'fic'}).data
         self.assertTrue(any(s['slug'] == 'ficus' for s in lat))
+
+
+class WinterSeasonBoundaryTests(TestCase):
+    """1 Dec: winter interval must extend in-progress cycles; yesterday's watering stays valid."""
+
+    DEC1 = date(2026, 12, 1)
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('Winter', password='x', first_name='Яна')
+        self.species = PlantSpecies.objects.create(
+            slug='ficus-w', name_ru='Фикус', spring_days=7, summer_days=5, autumn_days=7, winter_days=10
+        )
+        patcher = mock.patch('django.utils.timezone.localdate', return_value=self.DEC1)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.client = APIClient()
+        token = Token.objects.create(user=self.user)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Token {token.key}')
+
+    def plant(self, added: date, name='Фикус'):
+        return UserPlant.objects.create(user=self.user, species=self.species, name=name, added_at=at(added))
+
+    def reload(self, plant):
+        return household_plants_queryset().get(pk=plant.pk)
+
+    def test_watered_yesterday_not_due_on_winter_start(self):
+        nov30 = date(2026, 11, 30)
+        p = self.reload(self.plant(nov30))
+        WateringEvent.objects.create(user_plant=p, watered_at=at(nov30), watered_by=self.user)
+        p = self.reload(p)
+        self.assertEqual(watering_status(p, self.DEC1), 'ok')
+        self.assertEqual(next_due_at(p, self.DEC1), date(2026, 12, 10))
+        agenda = self.client.get('/api/agenda').data
+        self.assertEqual(agenda['sections']['overdue'], [])
+        self.assertEqual(agenda['sections']['today'], [])
+        self.assertEqual(agenda['plants'][str(p.id)]['interval_days'], 10)
+
+    def test_autumn_due_on_dec1_extends_with_winter(self):
+        # Last watered Nov 24 → autumn due Dec 1; winter gives Dec 4
+        nov24 = date(2026, 11, 24)
+        p = self.reload(self.plant(nov24))
+        WateringEvent.objects.create(user_plant=p, watered_at=at(nov24), watered_by=self.user)
+        p = self.reload(p)
+        self.assertEqual(next_due_at(p, self.DEC1), date(2026, 12, 4))
+        self.assertEqual(watering_status(p, self.DEC1), 'ok')
+        agenda = self.client.get('/api/agenda').data
+        self.assertEqual(agenda['sections']['today'], [])
+        self.assertEqual([i['plant_id'] for i in agenda['sections']['week']], [p.id])
+
+    def test_past_backfill_anchors_next_due(self):
+        p = self.plant(date(2026, 11, 20))
+        past = '2026-11-28'
+        with mock.patch('django.utils.timezone.now', return_value=at(self.DEC1, 10)):
+            res = self.client.post(
+                f'/api/plants/{p.id}/waterings/',
+                {'watered_at': f'{past}T12:00:00+03:00'},
+                format='json',
+            )
+        self.assertEqual(res.status_code, 201)
+        p = self.reload(p)
+        self.assertEqual(next_due_at(p, self.DEC1), date(2026, 12, 8))
+        self.assertEqual(watering_status(p, self.DEC1), 'ok')
 
 
 class PhotoTests(ApiTestBase):

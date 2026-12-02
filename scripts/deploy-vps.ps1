@@ -63,6 +63,9 @@ try {
     $env:NUXT_PUBLIC_API_BASE = $ApiBase
     npm run generate
     if ($LASTEXITCODE -ne 0) { throw "nuxt generate failed ($LASTEXITCODE)" }
+    $buildIdFile = Join-Path $Web '.output\public\app-build-id.txt'
+    if (-not (Test-Path $buildIdFile)) { throw 'app-build-id.txt missing from generate output' }
+    Write-Host ("    build-id=" + (Get-Content $buildIdFile -Raw).Trim())
   } finally {
     Pop-Location
   }
@@ -80,10 +83,23 @@ try {
   tar -czf $webTar .
   Pop-Location
 
+  $SystemdDir = Join-Path $Root 'deploy\systemd'
+  $pushService = Join-Path $SystemdDir 'nezaleika-push.service'
+  $pushTimer = Join-Path $SystemdDir 'nezaleika-push.timer'
+  $NginxCache = Join-Path $Root 'deploy\nginx-cache-headers.conf'
+
   Write-Host "==> Upload to $Target"
-  Invoke-Ssh 'rm -rf /tmp/nz-deploy && mkdir -p /tmp/nz-deploy'
+  Invoke-Ssh 'rm -rf /tmp/nz-deploy && mkdir -p /tmp/nz-deploy/systemd /tmp/nz-deploy/nginx'
   Send-File $apiTar '/tmp/nz-deploy/api.tgz'
   Send-File $webTar '/tmp/nz-deploy/web.tgz'
+  if ((Test-Path $pushService) -and (Test-Path $pushTimer)) {
+    Send-File $pushService '/tmp/nz-deploy/systemd/nezaleika-push.service'
+    Send-File $pushTimer '/tmp/nz-deploy/systemd/nezaleika-push.timer'
+  }
+  if (Test-Path $NginxCache) {
+    Invoke-Ssh 'mkdir -p /tmp/nz-deploy/nginx'
+    Send-File $NginxCache '/tmp/nz-deploy/nginx/nginx-cache-headers.conf'
+  }
 
   Write-Host '==> Install + restart'
   Invoke-Ssh @'
@@ -95,24 +111,94 @@ rm -rf /var/www/nezaleika.tmp
 mkdir -p /var/www/nezaleika.tmp
 tar -xzf /tmp/nz-deploy/web.tgz -C /var/www/nezaleika.tmp
 rsync -a --delete /var/www/nezaleika.tmp/ /var/www/nezaleika/
-rm -rf /var/www/nezaleika.tmp /tmp/nz-deploy
+UNIT_SRC=/tmp/nz-deploy/systemd
+mkdir -p /opt/nezaleika/deploy/systemd /opt/nezaleika/deploy/nginx
+if [ -f "$UNIT_SRC/nezaleika-push.service" ]; then
+  cp "$UNIT_SRC/nezaleika-push.service" "$UNIT_SRC/nezaleika-push.timer" /opt/nezaleika/deploy/systemd/
+fi
+if [ -f /tmp/nz-deploy/nginx/nginx-cache-headers.conf ]; then
+  cp /tmp/nz-deploy/nginx/nginx-cache-headers.conf /opt/nezaleika/deploy/nginx/nginx-cache-headers.conf
+fi
+rm -rf /tmp/nz-deploy
 chown -R www-data:www-data /var/www/nezaleika /opt/nezaleika/api
 /opt/nezaleika/venv/bin/pip install -r /opt/nezaleika/api/requirements.txt -q
 cd /opt/nezaleika/api
 /opt/nezaleika/venv/bin/python manage.py migrate --noinput
 /opt/nezaleika/venv/bin/python manage.py collectstatic --noinput >/dev/null
 systemctl restart nezaleika-api.service
-systemctl restart nezaleika-push.service
+# Install timer+oneshot so reminders fire without opening the app.
+if [ -f /opt/nezaleika/deploy/systemd/nezaleika-push.service ] && [ -f /opt/nezaleika/deploy/systemd/nezaleika-push.timer ]; then
+  install -m 0644 /opt/nezaleika/deploy/systemd/nezaleika-push.service /etc/systemd/system/nezaleika-push.service
+  install -m 0644 /opt/nezaleika/deploy/systemd/nezaleika-push.timer /etc/systemd/system/nezaleika-push.timer
+  systemctl daemon-reload
+  systemctl disable nezaleika-push.service 2>/dev/null || true
+  systemctl stop nezaleika-push.service 2>/dev/null || true
+  systemctl enable --now nezaleika-push.timer
+  systemctl start nezaleika-push.service || true
+else
+  systemctl restart nezaleika-push.service || true
+fi
+
+# Ensure nginx serves index/sw/build-id with no-store (fintech-style).
+CACHE_SNIPPET=/opt/nezaleika/deploy/nginx/nginx-cache-headers.conf
+if [ -f "$CACHE_SNIPPET" ]; then
+  SITE=""
+  for cand in /etc/nginx/sites-enabled/nezaleika /etc/nginx/sites-enabled/nezaleika.duckdns.org /etc/nginx/conf.d/nezaleika.conf; do
+    if [ -f "$cand" ]; then SITE="$cand"; break; fi
+  done
+  if [ -z "$SITE" ]; then
+    SITE=$(grep -RIl "nezaleika.duckdns.org" /etc/nginx 2>/dev/null | head -n1 || true)
+  fi
+  if [ -n "$SITE" ] && ! grep -q "nginx-cache-headers.conf" "$SITE"; then
+    cp "$SITE" "${SITE}.bak.nz-cache"
+    awk '
+      { print }
+      !done && $0 ~ /^[[:space:]]*server[[:space:]]*\{/ {
+        print "    include /opt/nezaleika/deploy/nginx/nginx-cache-headers.conf;"
+        done=1
+      }
+    ' "$SITE" > "${SITE}.new" && mv "${SITE}.new" "$SITE"
+    echo "nginx include inserted into $SITE"
+  elif [ -z "$SITE" ]; then
+    echo "WARN: nginx site for nezaleika not found; skip cache headers"
+  else
+    echo "nginx cache headers already included in $SITE"
+  fi
+fi
+
+# SPA routes must not 301 via $uri/ (directory redirect → broken :4443 Location).
+SITE_FIX=""
+for cand in /etc/nginx/sites-enabled/nezaleika /etc/nginx/sites-enabled/nezaleika.duckdns.org /etc/nginx/conf.d/nezaleika.conf; do
+  if [ -f "$cand" ]; then SITE_FIX="$cand"; break; fi
+done
+if [ -z "$SITE_FIX" ]; then
+  SITE_FIX=$(grep -RIl "nezaleika.duckdns.org" /etc/nginx 2>/dev/null | head -n1 || true)
+fi
+if [ -n "$SITE_FIX" ] && grep -q 'try_files \$uri \$uri/ /index.html' "$SITE_FIX"; then
+  sed -i 's|try_files \$uri \$uri/ /index.html;|try_files \$uri /index.html;|g' "$SITE_FIX"
+  echo "nginx try_files fixed in $SITE_FIX"
+fi
+# Refresh include file content if already linked.
+if [ -f /opt/nezaleika/deploy/nginx/nginx-cache-headers.conf ]; then
+  :
+fi
+nginx -t
 systemctl reload nginx
 systemctl is-active nezaleika-api.service
-systemctl is-active nezaleika-push.service
+systemctl is-active nezaleika-push.timer || systemctl is-active nezaleika-push.service || true
+/opt/nezaleika/venv/bin/python /opt/nezaleika/api/manage.py send_scheduled_push || true
+echo "build-id:$(cat /var/www/nezaleika/app-build-id.txt 2>/dev/null || echo missing)"
+curl -fsS -D - -o /dev/null https://nezaleika.duckdns.org/index.html | tr -d '\r' | grep -i cache-control || true
+curl -fsS -D - -o /dev/null https://nezaleika.duckdns.org/app-build-id.txt | tr -d '\r' | grep -i cache-control || true
+curl -fsS -D - -o /dev/null https://nezaleika.duckdns.org/sw.js | tr -d '\r' | grep -i cache-control || true
+curl -sI https://nezaleika.duckdns.org/plants/add | tr -d '\r' | grep -iE 'HTTP/|Location' || true
 curl -fsS https://nezaleika.duckdns.org/api/csrf/ | head -c 80
 echo
 echo DEPLOY_OK
 '@
 
   Write-Host '==> Done → https://nezaleika.duckdns.org/'
-  Write-Host '    iPhone: удали иконку github.io → добавь duckdns → Подключить push.'
+  Write-Host '    Open PWA once — should splash/reload, then enable wick on a plant.'
 } finally {
   Clear-AskPass
   Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path $env:TEMP "nezaleika-deploy-$PID")

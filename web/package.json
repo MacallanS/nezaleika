@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "nuxt dev --host 127.0.0.1 --port 3000",
     "build": "nuxt build",
-    "generate": "nuxt generate",
+    "generate": "node scripts/update-build-id.mjs && nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "node scripts/generate-icons.mjs && nuxt prepare",
     "icons": "node scripts/generate-icons.mjs"

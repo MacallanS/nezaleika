@@ -13,7 +13,7 @@
             :plant="plant(row.plantId)"
             tone="overdue"
             snoozable
-            due-label="просрочено"
+            :due-label="row.dueLabel"
             :checkable="row.checkable"
             :busy="pending[row.plantId]"
             @check="$emit('check', row.plantId, today, false, true)"

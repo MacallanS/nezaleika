@@ -1,18 +1,18 @@
 <template>
-  <div class="sheet" @click.self="emit('close')">
-    <div class="sheet__card" role="dialog" aria-labelledby="water-date-title">
-      <h2 id="water-date-title" class="sheet__title">{{ title }}</h2>
-      <p class="sheet__hint">{{ hint }}</p>
-      <input v-model="picked" class="sheet__date" type="date" :max="max" :aria-label="dateLabel" />
-      <button type="button" class="sheet__ok" :disabled="!picked || picked > max" @click="emit('confirm', picked)">
-        {{ confirmLabel }}
-      </button>
-      <button type="button" class="sheet__cancel" @click="emit('close')">Отмена</button>
-    </div>
-  </div>
+  <NzBottomSheet title-id="water-date-title" @close="emit('close')">
+    <h2 id="water-date-title" class="sheet__title">{{ title }}</h2>
+    <p class="sheet__hint">{{ hint }}</p>
+    <input v-model="picked" class="sheet__date" type="date" :max="max" :aria-label="dateLabel" />
+    <button type="button" class="sheet__ok" :disabled="!picked || picked > max" @click="emit('confirm', picked)">
+      {{ confirmLabel }}
+    </button>
+    <button type="button" class="sheet__cancel" @click="emit('close')">Отмена</button>
+  </NzBottomSheet>
 </template>
 
 <script setup lang="ts">
+import NzBottomSheet from '~/components/shell/NzBottomSheet.vue'
+
 const props = withDefaults(
   defineProps<{
     date: string
@@ -41,21 +41,6 @@ watch(
 </script>
 
 <style scoped>
-.sheet {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: rgba(16, 24, 40, 0.4);
-}
-.sheet__card {
-  width: min(480px, 100%);
-  padding: 20px 16px calc(16px + env(safe-area-inset-bottom));
-  border-radius: 20px 20px 0 0;
-  background: #fff;
-}
 .sheet__title {
   margin: 0;
   font-size: 18px;
@@ -73,6 +58,7 @@ watch(
   border-radius: 12px;
   font: inherit;
   background: #fff;
+  box-sizing: border-box;
 }
 .sheet__ok,
 .sheet__cancel {

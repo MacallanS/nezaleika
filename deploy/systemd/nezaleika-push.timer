@@ -1,0 +1,13 @@
+[Unit]
+Description=Nezaleika push reminders every minute
+Requires=nezaleika-push.service
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+Persistent=true
+Unit=nezaleika-push.service
+
+[Install]
+WantedBy=timers.target

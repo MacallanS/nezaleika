@@ -165,9 +165,11 @@ export function useWebPush() {
     } catch {
       /* ignore */
     }
+    // Only drop this device — never DELETE without endpoint (that used to wipe all phones).
+    if (!endpoint) return
     try {
       await getApi().delete('/api/push/subscribe', {
-        data: endpoint ? { endpoint } : {},
+        data: { endpoint },
       })
     } catch {
       /* session may already be clearing */

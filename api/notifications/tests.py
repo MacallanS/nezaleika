@@ -90,6 +90,55 @@ class CronEndpointTests(TestCase):
         self.assertEqual(APIClient().post('/api/push/cron', HTTP_X_CRON_SECRET='').status_code, 403)
 
 
+class MultiDevicePushTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user('MultiPush', password='x')
+        NotificationPrefs.objects.filter(user=self.user).update(remind_time=time(9, 0), only_urgent=False)
+        self.client = APIClient()
+        self.client.force_authenticate(self.user)
+
+    def test_subscribe_keeps_other_device_endpoints(self):
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/phone-a', p256dh='a', auth='a')
+        res = self.client.post(
+            '/api/push/subscribe',
+            {'endpoint': 'https://push/phone-b', 'keys': {'p256dh': 'b', 'auth': 'b'}},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['devices'], 2)
+        endpoints = set(PushSubscription.objects.filter(user=self.user).values_list('endpoint', flat=True))
+        self.assertEqual(endpoints, {'https://push/phone-a', 'https://push/phone-b'})
+
+    def test_delete_without_endpoint_does_not_wipe_all(self):
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/keep-a', p256dh='a', auth='a')
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/keep-b', p256dh='b', auth='b')
+        res = self.client.delete('/api/push/subscribe', {}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['deleted'], 0)
+        self.assertEqual(PushSubscription.objects.filter(user=self.user).count(), 2)
+
+    def test_delete_only_this_endpoint(self):
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/keep', p256dh='a', auth='a')
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/drop', p256dh='b', auth='b')
+        res = self.client.delete('/api/push/subscribe', {'endpoint': 'https://push/drop'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['deleted'], 1)
+        endpoints = list(PushSubscription.objects.filter(user=self.user).values_list('endpoint', flat=True))
+        self.assertEqual(endpoints, ['https://push/keep'])
+
+    @mock.patch('notifications.cron.today_payload', return_value={'title': 't', 'body': 'b', 'url': '/'})
+    @mock.patch('notifications.cron.urgent_plants', return_value=['plant'])
+    @mock.patch('notifications.cron.send_web_push', return_value=True)
+    def test_scheduled_push_delivers_to_every_device(self, send, *_):
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/d1', p256dh='a', auth='a')
+        PushSubscription.objects.create(user=self.user, endpoint='https://push/d2', p256dh='b', auth='b')
+        self.assertEqual(send_scheduled_push(msk(21, 9, 5)), 2)
+        self.assertEqual(send.call_count, 2)
+        # Still once per day for the user, even with two devices.
+        self.assertEqual(send_scheduled_push(msk(21, 9, 30)), 0)
+        self.assertEqual(send.call_count, 2)
+
+
 class PushTestViewTests(TestCase):
     @override_settings(VAPID_PRIVATE_KEY='', VAPID_PUBLIC_KEY='')
     def test_reports_missing_server_keys(self):

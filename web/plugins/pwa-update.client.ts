@@ -1,9 +1,9 @@
 /**
  * Подтягивает обновления установленной PWA:
- * autoUpdate + needRefresh → splash «Обновляем» → activate SW → hard reload.
- * Probe при visibility / focus, чтобы standalone не залипал на старом SW.
+ * autoUpdate + needRefresh → splash «Обновляем» → activate SW → purge caches → hard reload.
  */
 import { watch } from 'vue'
+import { beginAppUpdateReload, clearSwReloadFlag, settleAppUpdateArrival } from '~/utils/appUpdateReload'
 import {
   hideBootShell,
   PWA_INSTALL_COPY,
@@ -11,17 +11,14 @@ import {
   showBootShell,
 } from '~/utils/bootShell'
 import {
-  hardReloadWithCacheBust,
   hasCacheBustParam,
   isStandalonePwa,
   markSwUpdateApplied,
   probeServiceWorkerUpdate,
+  resolvePwaUpdateCheckIntervalMs,
   stripCacheBustParam,
   wasSwUpdateAppliedRecently,
 } from '~/utils/pwaUpdate'
-
-const PROBE_STANDALONE_MS = 90_000
-const PROBE_BROWSER_MS = 5 * 60_000
 
 function trackWorker(worker: ServiceWorker | null): void {
   if (!worker) return
@@ -62,16 +59,22 @@ function watchServiceWorker(): void {
       trackWorker(registration.installing)
     })
   })
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hasCacheBustParam()) hideBootShell()
+  })
 }
 
 export default defineNuxtPlugin(() => {
   if (!import.meta.client) return
 
   const arrivedWithCacheBust = hasCacheBustParam()
-  stripCacheBustParam()
-  // After a successful update reload, drop the splash.
+  void settleAppUpdateArrival()
+  // Keep `_cb` briefly as a loop guard; strip after settle for clean URL.
   if (arrivedWithCacheBust || wasSwUpdateAppliedRecently()) {
     hideBootShell()
+    clearSwReloadFlag()
+    window.setTimeout(() => stripCacheBustParam(), 1500)
   }
 
   watchServiceWorker()
@@ -108,7 +111,8 @@ export default defineNuxtPlugin(() => {
       console.warn('[pwa-update] updateServiceWorker failed:', error)
     }
 
-    hardReloadWithCacheBust()
+    await beginAppUpdateReload({ reason: 'service-worker' })
+    handling = false
   }
 
   watch(
@@ -128,10 +132,9 @@ export default defineNuxtPlugin(() => {
   document.addEventListener('visibilitychange', probeIfDue)
   window.addEventListener('focus', probeIfDue)
 
-  const intervalMs = isStandalonePwa() ? PROBE_STANDALONE_MS : PROBE_BROWSER_MS
+  const intervalMs = resolvePwaUpdateCheckIntervalMs(isStandalonePwa())
   const timer = window.setInterval(probeIfDue, intervalMs)
 
-  // App hydrated — hide install splash if we are not mid-update.
   void Promise.resolve().then(() => {
     if (!$pwa.needRefresh) hideBootShell()
   })

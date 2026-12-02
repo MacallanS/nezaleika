@@ -108,6 +108,12 @@ export const useAuthStore = defineStore('auth', {
       this.user = normalizeUser(data)
       writeCachedUser(this.user)
       this.loaded = true
+      try {
+        const { healSubscription } = useWebPush()
+        void healSubscription()
+      } catch {
+        /* push heal is best-effort after login */
+      }
     },
     async logout() {
       try {

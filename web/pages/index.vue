@@ -60,7 +60,7 @@ import ScheduleAgenda from '~/components/planner/ScheduleAgenda.vue'
 import WaterDateSheet from '~/components/planner/WaterDateSheet.vue'
 import ServerWakingHint from '~/components/shell/ServerWakingHint.vue'
 import { buildBoard } from '~/utils/scheduleBoard'
-import { addDays, formatDayMonth, formatWeekday, isoDate, parseIsoDate } from '~/utils/dates'
+import { addDays, formatDayMonth, formatWeekday, isoDate, parseIsoDate, wateringAtIso } from '~/utils/dates'
 
 const RING = 2 * Math.PI * 18
 
@@ -144,7 +144,7 @@ function onCheck(id: number, iso: string, past: boolean, askDate = false) {
     datePrompt.value = { id, date: past && iso <= todayIso.value ? iso : todayIso.value }
     return
   }
-  if (past) void water(id, new Date(`${iso}T12:00:00`).toISOString())
+  if (past) void water(id, wateringAtIso(iso))
   else void water(id)
 }
 
@@ -152,7 +152,7 @@ function confirmDate(iso: string) {
   const id = datePrompt.value?.id
   datePrompt.value = null
   if (id == null) return
-  void water(id, new Date(`${iso}T12:00:00`).toISOString())
+  void water(id, wateringAtIso(iso))
 }
 
 function open(id: number) {

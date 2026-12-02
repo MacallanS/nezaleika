@@ -69,6 +69,8 @@ class PushSubscribeView(APIView):
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
         endpoint = data['endpoint']
+        # Keep every device endpoint — household may share one account on 2+ phones.
+        # Dead subs are pruned on 404/410 in send_web_push, not here.
         PushSubscription.objects.update_or_create(
             endpoint=endpoint,
             defaults={
@@ -77,17 +79,16 @@ class PushSubscribeView(APIView):
                 'auth': data['keys']['auth'],
             },
         )
-        # Drop stale endpoints for this user so reconnect does not pile up dead subs.
-        PushSubscription.objects.filter(user=request.user).exclude(endpoint=endpoint).delete()
-        return Response({'ok': True})
+        devices = PushSubscription.objects.filter(user=request.user).count()
+        return Response({'ok': True, 'devices': devices})
 
     def delete(self, request):
-        endpoint = request.data.get('endpoint')
-        if endpoint:
-            PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
-        else:
-            PushSubscription.objects.filter(user=request.user).delete()
-        return Response({'ok': True})
+        endpoint = request.data.get('endpoint') if isinstance(request.data, dict) else None
+        if not endpoint:
+            # Never wipe every phone on the account — logout must pass this device's endpoint.
+            return Response({'ok': True, 'deleted': 0, 'detail': 'endpoint required'})
+        deleted, _ = PushSubscription.objects.filter(user=request.user, endpoint=endpoint).delete()
+        return Response({'ok': True, 'deleted': deleted})
 
 
 class PushStatusView(APIView):
@@ -100,6 +101,7 @@ class PushStatusView(APIView):
             {
                 'vapid_configured': push_configured(),
                 'subscriptions': subs,
+                'devices': subs,
                 'prefs_enabled': bool(prefs and prefs.enabled),
                 'remind_time': prefs.remind_time.strftime('%H:%M') if prefs else None,
             }

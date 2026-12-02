@@ -1,0 +1,17 @@
+[Unit]
+Description=Nezaleika scheduled push tick (send_scheduled_push)
+After=network-online.target postgresql.service nezaleika-api.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/nezaleika/api
+EnvironmentFile=-/opt/nezaleika/.env
+EnvironmentFile=-/opt/nezaleika/api/.env
+ExecStart=/opt/nezaleika/venv/bin/python manage.py send_scheduled_push
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

@@ -5,6 +5,11 @@ export function isoDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
+/** Noon Europe/Moscow for a calendar day — matches Django TIME_ZONE local_date. */
+export function wateringAtIso(dayIso: string): string {
+  return `${dayIso}T12:00:00+03:00`
+}
+
 export function parseIsoDate(s: string): Date {
   const [y, m, d] = s.split('-').map(Number)
   return new Date(y, m - 1, d)

@@ -86,10 +86,11 @@ def today_payload(plants, *, on_date: date | None = None) -> dict:
 def season_payload(season: str, plant_count: int) -> dict:
     label = SEASON_LABELS.get(season, season)
     title = f'Начался {label} сезон полива'
-    if plant_count:
-        body = f'У {plant_count} растений обновился график. Загляните в календарь.'
-    else:
-        body = 'Обновился сезонный график полива. Загляните в календарь.'
+    body = (
+        f'Сейчас {label} режим: интервалы другие, недавние поливы на месте. Сроки — в календаре.'
+        if plant_count
+        else f'Сейчас {label} режим. Недавние поливы считаются, новые сроки — в календаре.'
+    )
     return {'title': title, 'body': body, 'url': '/', 'tag': 'nezaleika-season'}
 
 
