@@ -45,6 +45,8 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isAuthenticated: (s) => !!s.user,
+    /** API token for Shortcuts widget; stored separately from cached user. */
+    apiToken: (s) => (s.user ? getStoredAuthToken() : null),
   },
   actions: {
     markLoaded() {

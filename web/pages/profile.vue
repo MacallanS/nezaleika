@@ -56,6 +56,29 @@
       <p class="nz-hint">{{ pushHint }}</p>
     </section>
 
+    <section class="nz-card nz-card--pad profile__widget" aria-label="Виджет на iPhone">
+      <h2 class="nz-card__title">Виджет на iPhone</h2>
+      <p class="nz-hint profile__widget-lead">
+        Без App Store: виджет приложения «Команды» показывает, что полить сегодня.
+      </p>
+      <ol class="profile__widget-steps">
+        <li>Откройте «Команды» → новая команда.</li>
+        <li>Добавьте «Получить содержимое URL» → метод GET, URL ниже.</li>
+        <li>Заголовки: <code>Authorization</code> = <code>Token …</code> (кнопка скопирует целиком).</li>
+        <li>На экран «Домой» добавьте виджет «Команды» и выберите эту команду.</li>
+      </ol>
+      <p class="profile__widget-url">{{ widgetUrl }}</p>
+      <div class="profile__widget-actions">
+        <AuthRRButton type="button" :disabled="!authHeader" @click="copyAuthHeader">
+          {{ tokenCopied ? 'Скопировано' : 'Скопировать Token' }}
+        </AuthRRButton>
+        <AuthRRButton type="button" variant="neutral-secondary" @click="copyWidgetUrl">
+          {{ urlCopied ? 'Скопировано' : 'Скопировать URL' }}
+        </AuthRRButton>
+      </div>
+      <p class="nz-hint">Токен как пароль: не отправляйте его другим. После «Выйти» создайте новый вход и обновите команду.</p>
+    </section>
+
     <section class="nz-card">
       <button type="button" class="nz-setting nz-setting--danger" @click="logout">Выйти</button>
     </section>
@@ -101,6 +124,7 @@ import { AuthRRButton, AuthRRInputText, RrBottomSheet } from 'bibli/shared/ui/rr
 import { notify } from '~/utils/toast'
 
 const auth = useAuthStore()
+const config = useRuntimeConfig()
 const { prefs, load, save } = useNotificationPrefs()
 const { show: openNotif } = useNotificationsPanel()
 const { supported: pushSupported, isIosSafari, isStandalone, subscribe, sendTest, refreshStatus } =
@@ -115,11 +139,27 @@ const pushReady = ref(false)
 const pushBlocked = ref(false)
 const pushStatusText = ref('Проверяем push…')
 const pushHint = ref('На iPhone: Поделиться → На экран «Домой», откройте иконку и подключите push.')
+const tokenCopied = ref(false)
+const urlCopied = ref(false)
+let tokenCopyTimer: ReturnType<typeof setTimeout> | null = null
+let urlCopyTimer: ReturnType<typeof setTimeout> | null = null
 
 const displayName = computed(() => auth.user?.first_name || auth.user?.username || 'Профиль')
 const initials = computed(() => (displayName.value.trim().slice(0, 1) || 'Н').toUpperCase())
 const avatarSrc = computed(() => localPreview.value || auth.user?.avatar_url || '')
 const nameDirty = computed(() => nickname.value.trim() !== (auth.user?.first_name || '').trim())
+const authHeader = computed(() => {
+  const token = auth.apiToken
+  return token ? `Token ${token}` : ''
+})
+const widgetUrl = computed(() => {
+  const base = String(config.public.apiBase || '').replace(/\/$/, '')
+  if (base.startsWith('http://') || base.startsWith('https://')) {
+    return `${base}/api/widget/text`
+  }
+  if (import.meta.client) return `${window.location.origin}/api/widget/text`
+  return '/api/widget/text'
+})
 
 usePageChrome(() => ({
   title: 'Профиль',
@@ -183,7 +223,45 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
+  if (tokenCopyTimer) clearTimeout(tokenCopyTimer)
+  if (urlCopyTimer) clearTimeout(urlCopyTimer)
 })
+
+async function copyText(value: string): Promise<boolean> {
+  if (!value || !import.meta.client) return false
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+async function copyAuthHeader() {
+  if (!(await copyText(authHeader.value))) {
+    notify('Не удалось скопировать токен', 'warn')
+    return
+  }
+  tokenCopied.value = true
+  if (tokenCopyTimer) clearTimeout(tokenCopyTimer)
+  tokenCopyTimer = setTimeout(() => {
+    tokenCopied.value = false
+  }, 2000)
+  notify('Заголовок Authorization скопирован')
+}
+
+async function copyWidgetUrl() {
+  if (!(await copyText(widgetUrl.value))) {
+    notify('Не удалось скопировать URL', 'warn')
+    return
+  }
+  urlCopied.value = true
+  if (urlCopyTimer) clearTimeout(urlCopyTimer)
+  urlCopyTimer = setTimeout(() => {
+    urlCopied.value = false
+  }, 2000)
+  notify('URL виджета скопирован')
+}
 
 async function onSave() {
   try {
@@ -478,5 +556,40 @@ async function logout() {
   border-radius: 50%;
   background: currentColor;
   flex: 0 0 auto;
+}
+.profile__widget-lead {
+  margin: 0 0 8px;
+}
+.profile__widget-steps {
+  margin: 0 0 12px;
+  padding-left: 1.25rem;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: var(--rr-labels-neutral-secondary, rgba(60, 60, 67, 0.72));
+}
+.profile__widget-steps li + li {
+  margin-top: 6px;
+}
+.profile__widget-steps code {
+  font-size: 12px;
+  word-break: break-all;
+}
+.profile__widget-url {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f2f3f7;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  word-break: break-all;
+  color: #3d474c;
+}
+.profile__widget-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 </style>

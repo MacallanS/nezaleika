@@ -70,5 +70,6 @@ export function useNezaleikaLogoUrl(): string {
   const config = useRuntimeConfig()
   const base = String(config.app.baseURL || '/')
   const root = base.endsWith('/') ? base : `${base}/`
-  return `${root}icons/leaf.svg`
+  // PNG: iOS/Safari PWA often fails to paint SVG-with-embedded-<image> in <img>.
+  return `${root}icons/icon-192.png`
 }

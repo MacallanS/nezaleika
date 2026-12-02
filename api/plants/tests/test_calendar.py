@@ -299,6 +299,23 @@ class PhotoTests(ApiTestBase):
         p = self.plant(TODAY)
         self.assertEqual(self.upload(p, b'not an image').status_code, 400)
 
+    def test_widget_text_lists_due_plants(self):
+        self.plant(TODAY - timedelta(days=20), 'Old')
+        self.plant(TODAY - timedelta(days=7), 'Today')
+        res = self.client.get('/api/widget/text')
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res['Content-Type'].startswith('text/plain'))
+        body = res.content.decode('utf-8')
+        self.assertTrue(body.startswith('Полить сегодня:'))
+        self.assertIn('Old', body)
+        self.assertIn('Today', body)
+
+    def test_widget_text_all_watered(self):
+        self.plant(TODAY)
+        res = self.client.get('/api/widget/text')
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.content.decode('utf-8'), 'Сегодня всё полито')
+
 
 class StatsTests(ScheduleTestBase):
     def test_streak_and_rate(self):

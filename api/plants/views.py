@@ -286,6 +286,26 @@ class WidgetNextView(APIView):
         return Response(FeedPlantSerializer(top, many=True, context={'request': request}).data)
 
 
+def widget_text_body(plants: list) -> str:
+    """Plain text for iOS Shortcuts home-screen widgets."""
+    if not plants:
+        return 'Нет растений'
+    plants = sorted(plants, key=lambda p: feed_sort_key(p))
+    due = [p for p in plants if watering_status(p) in ('overdue', 'due_today')][:3]
+    if not due:
+        return 'Сегодня всё полито'
+    names = ', '.join(p.name for p in due)
+    return f'Полить сегодня: {names}'
+
+
+class WidgetTextView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        plants = list(household_plants_queryset())
+        return HttpResponse(widget_text_body(plants), content_type='text/plain; charset=utf-8')
+
+
 class DashboardView(APIView):
     permission_classes = [IsAuthenticated]
 
