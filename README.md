@@ -49,8 +49,8 @@ npm run dev
 
 ## Виджет iPhone (Scriptable)
 
-Профиль → ссылка **«Скрипт виджета»** (`/api/widget/scriptable.js?token=…`) → вставить в [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) → виджет Medium.  
-Фото, имена, **✓** / **↻**. Автообновление решает iOS (~15+ мин).
+Профиль → **«Скрипт виджета»** → вставить в [Scriptable](https://apps.apple.com/app/scriptable/id1405459188).  
+Главный размер — **Small** (квадрат): фото, имя, ✓. Medium/Large — список. Автообновление решает iOS.
 
 ## Docker
 
