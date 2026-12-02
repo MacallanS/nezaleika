@@ -57,13 +57,8 @@
     </section>
 
     <section class="nz-card">
-      <button
-        type="button"
-        class="nz-setting"
-        :disabled="!auth.isAuthenticated || scriptCopyBusy"
-        @click="copyScriptable"
-      >
-        <span>{{ scriptCopied ? 'Скопировано' : scriptCopyBusy ? 'Копируем…' : 'Скрипт виджета' }}</span>
+      <button type="button" class="nz-setting" :disabled="!auth.isAuthenticated" @click="copyScriptable">
+        <span>{{ scriptCopied ? 'Скопировано' : 'Скрипт виджета' }}</span>
         <span class="profile__chev" aria-hidden="true">›</span>
       </button>
       <button type="button" class="nz-setting nz-setting--danger" @click="logout">Выйти</button>
@@ -108,9 +103,11 @@
 import { icons } from 'bibli/shared/assets/icons'
 import { AuthRRButton, AuthRRInputText, RrBottomSheet } from 'bibli/shared/ui/rr'
 import { notify } from '~/utils/toast'
-import { ensureAuth, getApi } from '~/utils/api'
+import { getStoredAuthToken } from '~/utils/api'
+import { buildScriptableWidgetScript, copyTextSync } from '~/utils/scriptableWidget'
 
 const auth = useAuthStore()
+const config = useRuntimeConfig()
 const { prefs, load, save } = useNotificationPrefs()
 const { show: openNotif } = useNotificationsPanel()
 const { supported: pushSupported, isIosSafari, isStandalone, subscribe, sendTest, refreshStatus } =
@@ -126,7 +123,6 @@ const pushBlocked = ref(false)
 const pushStatusText = ref('Проверяем push…')
 const pushHint = ref('На iPhone: Поделиться → На экран «Домой», откройте иконку и подключите push.')
 const scriptCopied = ref(false)
-const scriptCopyBusy = ref(false)
 let scriptCopyTimer: ReturnType<typeof setTimeout> | null = null
 
 const displayName = computed(() => auth.user?.first_name || auth.user?.username || 'Профиль')
@@ -199,65 +195,36 @@ onBeforeUnmount(() => {
   if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
 })
 
-async function copyTextRobust(text: string): Promise<boolean> {
-  if (!import.meta.client || !text) return false
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch {
-    /* iOS often blocks clipboard after await — fallback below */
+/** Must stay sync — any await before copy kills the iOS user-gesture. */
+function copyScriptable() {
+  if (!auth.isAuthenticated) return
+  const token = auth.apiToken || getStoredAuthToken()
+  if (!token) {
+    notify('Нет токена — войдите ещё раз', 'warn')
+    return
   }
-  try {
-    const ta = document.createElement('textarea')
-    ta.value = text
-    ta.setAttribute('readonly', '')
-    ta.style.position = 'fixed'
-    ta.style.top = '0'
-    ta.style.left = '-9999px'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.focus()
-    ta.select()
-    ta.setSelectionRange(0, text.length)
-    const ok = document.execCommand('copy')
-    document.body.removeChild(ta)
-    return ok
-  } catch {
-    return false
+  const base = String(config.public.apiBase || '').replace(/\/$/, '')
+  const apiBase =
+    base.startsWith('http://') || base.startsWith('https://')
+      ? base
+      : import.meta.client
+        ? window.location.origin
+        : 'https://nezaleika.duckdns.org'
+  const text = buildScriptableWidgetScript({
+    apiBase,
+    token,
+    openUrl: `${apiBase}/`,
+  })
+  if (!copyTextSync(text)) {
+    notify('Не удалось скопировать', 'warn')
+    return
   }
-}
-
-async function copyScriptable() {
-  if (!auth.isAuthenticated || scriptCopyBusy.value) return
-  scriptCopyBusy.value = true
-  try {
-    await ensureAuth()
-    const { data } = await getApi().get<string>('/api/widget/scriptable.js', {
-      responseType: 'text',
-      transformResponse: [(body) => body],
-    })
-    const text = typeof data === 'string' ? data : String(data ?? '')
-    if (!text.trim()) {
-      notify('Пустой скрипт с сервера', 'warn')
-      return
-    }
-    if (!(await copyTextRobust(text))) {
-      notify('Буфер обмена недоступен — разрешите вставку в Safari', 'warn')
-      return
-    }
-    scriptCopied.value = true
-    if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
-    scriptCopyTimer = setTimeout(() => {
-      scriptCopied.value = false
-    }, 2000)
-    notify('Скрипт скопирован')
-  } catch {
-    notify('Не удалось скачать скрипт', 'warn')
-  } finally {
-    scriptCopyBusy.value = false
-  }
+  scriptCopied.value = true
+  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
+  scriptCopyTimer = setTimeout(() => {
+    scriptCopied.value = false
+  }, 2000)
+  notify('Скрипт скопирован')
 }
 
 async function onSave() {
