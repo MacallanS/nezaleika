@@ -60,7 +60,7 @@
       <button
         type="button"
         class="nz-setting"
-        :disabled="!scriptableHref || scriptCopyBusy"
+        :disabled="!auth.isAuthenticated || scriptCopyBusy"
         @click="copyScriptable"
       >
         <span>{{ scriptCopied ? 'Скопировано' : scriptCopyBusy ? 'Копируем…' : 'Скрипт виджета' }}</span>
@@ -108,9 +108,9 @@
 import { icons } from 'bibli/shared/assets/icons'
 import { AuthRRButton, AuthRRInputText, RrBottomSheet } from 'bibli/shared/ui/rr'
 import { notify } from '~/utils/toast'
+import { ensureAuth, getApi } from '~/utils/api'
 
 const auth = useAuthStore()
-const config = useRuntimeConfig()
 const { prefs, load, save } = useNotificationPrefs()
 const { show: openNotif } = useNotificationsPanel()
 const { supported: pushSupported, isIosSafari, isStandalone, subscribe, sendTest, refreshStatus } =
@@ -133,19 +133,6 @@ const displayName = computed(() => auth.user?.first_name || auth.user?.username 
 const initials = computed(() => (displayName.value.trim().slice(0, 1) || 'Н').toUpperCase())
 const avatarSrc = computed(() => localPreview.value || auth.user?.avatar_url || '')
 const nameDirty = computed(() => nickname.value.trim() !== (auth.user?.first_name || '').trim())
-const scriptableHref = computed(() => {
-  const token = auth.apiToken
-  if (!token) return ''
-  const base = String(config.public.apiBase || '').replace(/\/$/, '')
-  const root =
-    base.startsWith('http://') || base.startsWith('https://')
-      ? base
-      : import.meta.client
-        ? window.location.origin
-        : ''
-  if (!root) return ''
-  return `${root}/api/widget/scriptable.js?token=${encodeURIComponent(token)}`
-})
 
 usePageChrome(() => ({
   title: 'Профиль',
@@ -212,14 +199,54 @@ onBeforeUnmount(() => {
   if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
 })
 
+async function copyTextRobust(text: string): Promise<boolean> {
+  if (!import.meta.client || !text) return false
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* iOS often blocks clipboard after await — fallback below */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.left = '-9999px'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.focus()
+    ta.select()
+    ta.setSelectionRange(0, text.length)
+    const ok = document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 async function copyScriptable() {
-  if (!scriptableHref.value || scriptCopyBusy.value) return
+  if (!auth.isAuthenticated || scriptCopyBusy.value) return
   scriptCopyBusy.value = true
   try {
-    const res = await fetch(scriptableHref.value, { credentials: 'omit' })
-    if (!res.ok) throw new Error(String(res.status))
-    const text = await res.text()
-    await navigator.clipboard.writeText(text)
+    await ensureAuth()
+    const { data } = await getApi().get<string>('/api/widget/scriptable.js', {
+      responseType: 'text',
+      transformResponse: [(body) => body],
+    })
+    const text = typeof data === 'string' ? data : String(data ?? '')
+    if (!text.trim()) {
+      notify('Пустой скрипт с сервера', 'warn')
+      return
+    }
+    if (!(await copyTextRobust(text))) {
+      notify('Буфер обмена недоступен — разрешите вставку в Safari', 'warn')
+      return
+    }
     scriptCopied.value = true
     if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
     scriptCopyTimer = setTimeout(() => {
@@ -227,7 +254,7 @@ async function copyScriptable() {
     }, 2000)
     notify('Скрипт скопирован')
   } catch {
-    notify('Не удалось скопировать скрипт', 'warn')
+    notify('Не удалось скачать скрипт', 'warn')
   } finally {
     scriptCopyBusy.value = false
   }
