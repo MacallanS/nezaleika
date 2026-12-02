@@ -66,8 +66,11 @@
         <li>Установите <strong>Scriptable</strong>.</li>
         <li>«Скопировать скрипт» → Scriptable → «+» → вставьте → имя «Незалейка».</li>
         <li>Домой → виджет Scriptable <strong>среднего</strong> размера → «Незалейка».</li>
-        <li>Нажмите <strong>✓</strong> у растения — отметится полив и виджет обновится.</li>
+        <li>Нажмите <strong>✓</strong> у растения — полив; <strong>↻</strong> — обновить сразу.</li>
       </ol>
+      <p class="nz-hint">
+        Автообновление просим каждые ~15&nbsp;мин, но iOS часто обновляет реже. «Как только открыл Домой» система не даёт — только кнопка ↻ или ✓.
+      </p>
       <div class="profile__widget-actions">
         <AuthRRButton type="button" :disabled="!widgetUrlWithToken" @click="copyScriptable">
           {{ scriptCopied ? 'Скопировано' : 'Скопировать скрипт Scriptable' }}

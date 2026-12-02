@@ -65,11 +65,21 @@ async function buildWidget(data) {
   const w = new ListWidget()
   w.setPadding(12, 12, 12, 12)
   w.backgroundColor = new Color("#E8F5E9")
-  w.url = OPEN_URL
+  // Не ставим w.url на весь виджет — иначе перебивает кнопки ✓ / обновить
 
-  const title = w.addText("Незалейка")
+  const head = w.addStack()
+  head.layoutHorizontally()
+  head.centerAlignContent()
+  const title = head.addText("Незалейка")
   title.font = Font.boldSystemFont(13)
   title.textColor = new Color("#2E7D32")
+  head.addSpacer()
+  // Принудительное обновление (iOS 17+): тап → сразу свежие данные с сервера
+  if (typeof head.addRefreshButton === "function") {
+    head.addRefreshButton("↻")
+  } else if (typeof w.addRefreshButton === "function") {
+    w.addRefreshButton("↻")
+  }
   w.addSpacer(6)
 
   const plants = (data && data.plants) || []
@@ -77,6 +87,7 @@ async function buildWidget(data) {
     const empty = w.addText((data && data.empty_text) || "Сегодня всё полито")
     empty.font = Font.semiboldSystemFont(15)
     empty.textColor = new Color("#1B5E20")
+    empty.url = OPEN_URL
     w.addSpacer()
   } else {
     for (let i = 0; i < plants.length; i++) {
@@ -119,10 +130,11 @@ async function buildWidget(data) {
     w.addSpacer(4)
   }
 
-  const foot = w.addText("обновл. " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }))
+  const foot = w.addText("обновл. " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) + " · ↻ обновить")
   foot.font = Font.systemFont(9)
   foot.textColor = new Color("#66A06A")
-  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000)
+  // Просьба к iOS: обновить ~через 15 мин. Реальный интервал решает система (часто реже).
+  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000)
   return w
 }
 
