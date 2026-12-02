@@ -61,6 +61,10 @@
         <span>{{ scriptCopied ? 'Скопировано' : 'Скрипт виджета' }}</span>
         <span class="profile__chev" aria-hidden="true">›</span>
       </button>
+      <p class="nz-hint profile__widget-hint">
+        После отмены полива в приложении жми ↻ на виджете. Если обновили скрипт — скопируй сюда ещё раз и вставь в
+        Scriptable.
+      </p>
       <button type="button" class="nz-setting nz-setting--danger" @click="logout">Выйти</button>
     </section>
 
@@ -493,6 +497,9 @@ async function logout() {
 }
 .profile__actions {
   gap: 10px;
+}
+.profile__widget-hint {
+  margin: 0 16px 12px;
 }
 .profile__push-status {
   display: flex;

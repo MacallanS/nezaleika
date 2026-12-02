@@ -76,11 +76,31 @@ export function markSwUpdateApplied(): void {
   }
 }
 
-export async function probeServiceWorkerUpdate(): Promise<void> {
+/** iOS Safari can leave registration.update() pending forever — never await bare. */
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  fallback?: T,
+): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | null = null
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T | undefined>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer != null) clearTimeout(timer)
+  }
+}
+
+export async function probeServiceWorkerUpdate(timeoutMs = 2500): Promise<void> {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   try {
-    const registration = await navigator.serviceWorker.getRegistration()
-    await registration?.update()
+    const registration = await withTimeout(navigator.serviceWorker.getRegistration(), timeoutMs)
+    if (!registration) return
+    await withTimeout(registration.update(), timeoutMs)
   } catch (error) {
     console.warn('[pwa] probeServiceWorkerUpdate failed:', error)
   }

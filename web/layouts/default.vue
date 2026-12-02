@@ -42,7 +42,7 @@ import {
   useNezaleikaNavItems,
 } from '~/composables/useNezaleikaShell'
 import { addDays, isoDate, parseIsoDate } from '~/utils/dates'
-import { isStandalonePwa, probeServiceWorkerUpdate } from '~/utils/pwaUpdate'
+import { isStandalonePwa, probeServiceWorkerUpdate, withTimeout } from '~/utils/pwaUpdate'
 
 useRussRedesignShell({ colorMode: 'light', density: '100', mobileBreakpoint: 1024 })
 
@@ -127,8 +127,14 @@ async function refreshCurrentRouteData() {
     await plants.fetchList()
     return
   }
-  await plants.fetchCalendar(today, to)
+  if (path === '/profile') {
+    await auth.fetchMe()
+    return
+  }
+  await Promise.allSettled([plants.fetchCalendar(today, to), plants.fetchAgenda()])
 }
+
+const { checkForUpdates } = useAppUpdate()
 
 const {
   pullDistance: ptrPullDistance,
@@ -139,8 +145,13 @@ const {
 } = usePullToRefresh(resolvePtrScrollEl, {
   enabled: () => isStandalonePwa() && isPhoneOrTablet.value,
   onRefresh: async () => {
-    await probeServiceWorkerUpdate()
-    await refreshCurrentRouteData()
+    // Data + SW probe in parallel; never block forever (iOS update() can hang).
+    await Promise.allSettled([
+      withTimeout(refreshCurrentRouteData(), 8000),
+      withTimeout(probeServiceWorkerUpdate(2000), 2500),
+    ])
+    // If a new build is out — full app reload (same path as watchdog).
+    await withTimeout(checkForUpdates(true), 5000)
   },
 })
 

@@ -1,5 +1,5 @@
 import { hideBootShell, PWA_UPDATE_COPY, showBootShell } from '~/utils/bootShell'
-import { hardReloadWithCacheBust, hasCacheBustParam } from '~/utils/pwaUpdate'
+import { hardReloadWithCacheBust, hasCacheBustParam, withTimeout } from '~/utils/pwaUpdate'
 
 export const APP_UPDATE_IN_PROGRESS_KEY = 'nz_app_update_in_progress_at'
 export const APP_UPDATE_IN_PROGRESS_TTL_MS = 60_000
@@ -106,7 +106,7 @@ export function beginAppUpdateReload(_options?: { reason?: string }): Promise<bo
     incrementSessionReloadCount()
     showBootShell(PWA_UPDATE_COPY)
     markAppUpdateInProgress()
-    await purgeAllCacheStorage()
+    await withTimeout(purgeAllCacheStorage(), 4000)
     hardReloadWithCacheBust()
     return true
   })()
@@ -121,7 +121,7 @@ export async function settleAppUpdateArrival(): Promise<boolean> {
 
   arrivalSettled = true
   showBootShell(PWA_UPDATE_COPY)
-  await purgeAllCacheStorage()
+  await withTimeout(purgeAllCacheStorage(), 4000)
   window.setTimeout(() => {
     clearAppUpdateInProgress()
     hideBootShell()

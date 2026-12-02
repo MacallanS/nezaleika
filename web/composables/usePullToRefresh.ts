@@ -10,6 +10,7 @@ import {
 
 const REFRESH_COOLDOWN_MS = 2000
 const MIN_REFRESH_VISIBLE_MS = 650
+const MAX_REFRESH_MS = 10_000
 const ANIMATION_MS = 240
 
 export type PullToRefreshOptions = {
@@ -143,9 +144,27 @@ export function usePullToRefresh(
     await animatePullDistance(PTR_REFRESH_HOLD_PX, 180)
 
     try {
-      await options?.onRefresh?.()
+      const refresh = Promise.resolve(options?.onRefresh?.())
+      await Promise.race([
+        refresh,
+        new Promise<void>((resolve) => {
+          releaseTimer = setTimeout(() => {
+            console.warn('[pull-to-refresh] refresh timed out')
+            resolve()
+          }, MAX_REFRESH_MS)
+        }),
+      ])
+      // Let a late success finish quietly; spinner already has a hard cap.
+      void refresh.catch((error) => {
+        console.warn('[pull-to-refresh] refresh failed:', error)
+      })
     } catch (error) {
       console.warn('[pull-to-refresh] refresh failed:', error)
+    }
+
+    if (releaseTimer) {
+      clearTimeout(releaseTimer)
+      releaseTimer = null
     }
 
     const elapsed = Date.now() - startedAt
@@ -154,6 +173,7 @@ export function usePullToRefresh(
       await new Promise<void>((resolve) => {
         releaseTimer = setTimeout(resolve, waitMs)
       })
+      releaseTimer = null
     }
 
     await resetState(true)

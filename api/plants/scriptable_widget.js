@@ -5,6 +5,8 @@
 const CARDS_URL = __CARDS_URL__
 const WATER_BASE = __WATER_BASE__
 const OPEN_URL = __OPEN_URL__
+/** Просим iOS обновить через 5 мин — это минимум-подсказка, система может держать дольше. */
+const REFRESH_MS = 5 * 60 * 1000
 
 const C = {
   bg: new Color("#EEF5EC"),
@@ -16,14 +18,19 @@ const C = {
   soft: new Color("#D8E6D3"),
 }
 
+function withCacheBust(url) {
+  const join = String(url).indexOf("?") >= 0 ? "&" : "?"
+  return url + join + "_t=" + Date.now()
+}
+
 async function loadCards() {
-  const req = new Request(CARDS_URL)
+  const req = new Request(withCacheBust(CARDS_URL))
   req.timeoutInterval = 20
   return await req.loadJSON()
 }
 
 async function waterPlant(plantId) {
-  const req = new Request(WATER_BASE + "&plant_id=" + encodeURIComponent(String(plantId)))
+  const req = new Request(withCacheBust(WATER_BASE + "&plant_id=" + encodeURIComponent(String(plantId))))
   req.method = "GET"
   req.timeoutInterval = 20
   try {
@@ -37,7 +44,7 @@ async function waterPlant(plantId) {
 async function loadPhoto(url) {
   if (!url) return null
   try {
-    const req = new Request(url)
+    const req = new Request(withCacheBust(url))
     req.timeoutInterval = 12
     return await req.loadImage()
   } catch (e) {
@@ -97,6 +104,15 @@ function family() {
   return config.widgetFamily || "small"
 }
 
+function emptyTitle(data) {
+  const t = data && data.empty_text
+  return t ? String(t) : "Сегодня всё полито"
+}
+
+function isNetworkEmpty(data) {
+  return emptyTitle(data) === "Нет сети"
+}
+
 function addWaterControl(stack, plantId) {
   if (typeof stack.addButton === "function") {
     stack.addButton("✓", { id: "water-" + plantId })
@@ -115,6 +131,36 @@ function addWaterControl(stack, plantId) {
   return false
 }
 
+function addRefreshControl(stack) {
+  if (typeof stack.addRefreshButton === "function") {
+    stack.addRefreshButton("↻")
+    return true
+  }
+  return false
+}
+
+function stampText() {
+  return new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+}
+
+function applyRefreshPolicy(w) {
+  w.refreshAfterDate = new Date(Date.now() + REFRESH_MS)
+}
+
+function addOpenAppRow(parent) {
+  const row = parent.addStack()
+  row.layoutHorizontally()
+  row.centerAlignContent()
+  row.addSpacer()
+  const link = row.addStack()
+  link.url = OPEN_URL
+  const t = link.addText("Открыть приложение")
+  t.font = Font.systemFont(11)
+  t.textColor = C.muted
+  row.addSpacer()
+  return row
+}
+
 /** Small — жёсткая вёрстка стеками, без растягивания целой картинки */
 async function buildSmall(data) {
   const w = new ListWidget()
@@ -124,25 +170,38 @@ async function buildSmall(data) {
   const plants = (data && data.plants) || []
   const p = plants[0] || null
 
-  const brand = w.addText("Незалейка")
+  const head = w.addStack()
+  head.layoutHorizontally()
+  head.centerAlignContent()
+  const brand = head.addText("Незалейка")
   brand.font = Font.boldSystemFont(11)
   brand.textColor = C.accent
-  brand.centerAlignText()
+  head.addSpacer()
+  if (!addRefreshControl(head) && typeof w.addRefreshButton === "function") {
+    w.addRefreshButton("↻")
+  }
 
   w.addSpacer(6)
 
   if (!p) {
     w.addSpacer()
-    const done = w.addText("Всё полито")
-    done.font = Font.boldSystemFont(16)
+    const done = w.addText(emptyTitle(data))
+    done.font = Font.boldSystemFont(15)
     done.textColor = C.ink
     done.centerAlignText()
-    const sub = w.addText("можно отдыхать")
+    done.minimumScaleFactor = 0.8
+    done.lineLimit = 2
+    const sub = w.addText(isNetworkEmpty(data) ? "проверьте сеть и ↻" : "после отмены — ↻")
     sub.font = Font.systemFont(11)
     sub.textColor = C.muted
     sub.centerAlignText()
     w.addSpacer()
-    w.url = OPEN_URL
+    addOpenAppRow(w)
+    w.addSpacer(4)
+    const foot = w.addText("↻ " + stampText())
+    foot.font = Font.systemFont(9)
+    foot.textColor = C.muted
+    foot.centerAlignText()
   } else {
     // фото по центру фиксированного размера
     const photoRow = w.addStack()
@@ -195,9 +254,15 @@ async function buildSmall(data) {
       more.textColor = C.muted
       more.centerAlignText()
     }
+
+    w.addSpacer(4)
+    const foot = w.addText(stampText())
+    foot.font = Font.systemFont(9)
+    foot.textColor = C.muted
+    foot.centerAlignText()
   }
 
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000)
+  applyRefreshPolicy(w)
   return w
 }
 
@@ -213,9 +278,7 @@ async function buildList(data, maxRows) {
   title.font = Font.boldSystemFont(13)
   title.textColor = C.accent
   head.addSpacer()
-  if (typeof head.addRefreshButton === "function") {
-    head.addRefreshButton("↻")
-  } else if (typeof w.addRefreshButton === "function") {
+  if (!addRefreshControl(head) && typeof w.addRefreshButton === "function") {
     w.addRefreshButton("↻")
   }
 
@@ -228,13 +291,17 @@ async function buildList(data, maxRows) {
     card.backgroundColor = C.chip
     card.cornerRadius = 16
     card.setPadding(14, 14, 14, 14)
-    const ok = card.addText("Сегодня всё полито")
+    const ok = card.addText(emptyTitle(data))
     ok.font = Font.boldSystemFont(15)
     ok.textColor = C.ink
-    const hint = card.addText("Открыть приложение")
+    const hint = card.addText(isNetworkEmpty(data) ? "проверьте сеть и ↻" : "после отмены — ↻")
     hint.font = Font.systemFont(12)
     hint.textColor = C.muted
-    card.url = OPEN_URL
+    const openRow = card.addStack()
+    openRow.url = OPEN_URL
+    const open = openRow.addText("Открыть приложение")
+    open.font = Font.systemFont(12)
+    open.textColor = C.accent
     w.addSpacer()
   } else {
     for (let i = 0; i < plants.length; i++) {
@@ -269,10 +336,10 @@ async function buildList(data, maxRows) {
     w.addSpacer(4)
   }
 
-  const foot = w.addText("обновл. " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }))
+  const foot = w.addText("обновл. " + stampText())
   foot.font = Font.systemFont(9)
   foot.textColor = C.muted
-  w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000)
+  applyRefreshPolicy(w)
   return w
 }
 

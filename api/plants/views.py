@@ -333,6 +333,13 @@ def widget_card_photo_url(plant, request) -> str | None:
     return raw if raw.startswith('/') else f'/{raw}'
 
 
+def _no_store_response(data, status_code=status.HTTP_200_OK):
+    response = Response(data, status=status_code)
+    response['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    response['Pragma'] = 'no-cache'
+    return response
+
+
 class WidgetCardsView(APIView):
     """JSON cards for Scriptable: photo + name + id for due plants."""
 
@@ -351,7 +358,7 @@ class WidgetCardsView(APIView):
                     'photo_url': widget_card_photo_url(p, request),
                 }
             )
-        return Response({'plants': cards, 'empty_text': 'Сегодня всё полито'})
+        return _no_store_response({'plants': cards, 'empty_text': 'Сегодня всё полито'})
 
 
 class WidgetWaterView(APIView):
@@ -371,10 +378,10 @@ class WidgetWaterView(APIView):
         try:
             plant_id = int(raw)
         except (TypeError, ValueError):
-            return Response({'detail': 'Нужен plant_id.'}, status=status.HTTP_400_BAD_REQUEST)
+            return _no_store_response({'detail': 'Нужен plant_id.'}, status.HTTP_400_BAD_REQUEST)
         plant = household_plants_queryset().filter(pk=plant_id).first()
         if plant is None:
-            return Response({'detail': 'Растение не найдено.'}, status=status.HTTP_404_NOT_FOUND)
+            return _no_store_response({'detail': 'Растение не найдено.'}, status.HTTP_404_NOT_FOUND)
 
         watered_at = timezone.now()
         day = local_date(watered_at)
@@ -383,20 +390,20 @@ class WidgetWaterView(APIView):
             plant = household_plants_queryset().select_for_update().get(pk=plant_id)
             existing = list(plant.waterings.all())
             if any(local_date(w.watered_at) == day for w in existing):
-                return Response({'ok': True, 'detail': 'Уже полито сегодня.', 'already': True})
+                return _no_store_response({'ok': True, 'detail': 'Уже полито сегодня.', 'already': True})
             if existing and day >= today:
                 st = watering_status(plant)
                 if st in ('ok', 'due_soon'):
-                    return Response(
+                    return _no_store_response(
                         {'detail': 'Ещё рано поливать.'},
-                        status=status.HTTP_400_BAD_REQUEST,
+                        status.HTTP_400_BAD_REQUEST,
                     )
             event = WateringEvent.objects.create(
                 user_plant=plant,
                 watered_at=watered_at,
                 watered_by=request.user,
             )
-        return Response(
+        return _no_store_response(
             {
                 'ok': True,
                 'already': False,
@@ -404,7 +411,7 @@ class WidgetWaterView(APIView):
                 'plant_id': plant.id,
                 'name': plant.name,
             },
-            status=status.HTTP_201_CREATED,
+            status.HTTP_201_CREATED,
         )
 
 
