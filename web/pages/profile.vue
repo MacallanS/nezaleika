@@ -56,35 +56,17 @@
       <p class="nz-hint">{{ pushHint }}</p>
     </section>
 
-    <section class="nz-card nz-card--pad profile__widget" aria-label="Виджет на iPhone">
-      <h2 class="nz-card__title">Виджет на iPhone</h2>
-      <p class="nz-hint profile__widget-lead">
-        На Домой: фото, имена и галочка «полил» — через <strong>Scriptable</strong>
-        (бесплатно в App Store, нужен iOS&nbsp;17+, виджет Medium).
-      </p>
-      <ol class="profile__widget-steps">
-        <li>Установите <strong>Scriptable</strong>.</li>
-        <li>«Скопировать скрипт» → Scriptable → «+» → вставьте → имя «Незалейка».</li>
-        <li>Домой → виджет Scriptable <strong>среднего</strong> размера → «Незалейка».</li>
-        <li>Нажмите <strong>✓</strong> у растения — полив; <strong>↻</strong> — обновить сразу.</li>
-      </ol>
-      <p class="nz-hint">
-        Автообновление просим каждые ~15&nbsp;мин, но iOS часто обновляет реже. «Как только открыл Домой» система не даёт — только кнопка ↻ или ✓.
-      </p>
-      <div class="profile__widget-actions">
-        <AuthRRButton type="button" :disabled="!widgetUrlWithToken" @click="copyScriptable">
-          {{ scriptCopied ? 'Скопировано' : 'Скопировать скрипт Scriptable' }}
-        </AuthRRButton>
-        <AuthRRButton type="button" variant="neutral-secondary" :disabled="!widgetUrlWithToken" @click="copyWidgetUrl">
-          {{ urlCopied ? 'Скопировано' : 'Только ссылку API' }}
-        </AuthRRButton>
-      </div>
-      <p class="nz-hint">
-        Скрипт содержит токен — никому не отправляйте. После «Выйти» скопируйте скрипт снова и обновите в Scriptable.
-      </p>
-    </section>
-
     <section class="nz-card">
+      <a
+        v-if="scriptableHref"
+        class="nz-setting"
+        :href="scriptableHref"
+        target="_blank"
+        rel="noopener"
+      >
+        <span>Скрипт виджета</span>
+        <span class="profile__chev" aria-hidden="true">›</span>
+      </a>
       <button type="button" class="nz-setting nz-setting--danger" @click="logout">Выйти</button>
     </section>
 
@@ -127,7 +109,6 @@
 import { icons } from 'bibli/shared/assets/icons'
 import { AuthRRButton, AuthRRInputText, RrBottomSheet } from 'bibli/shared/ui/rr'
 import { notify } from '~/utils/toast'
-import { buildScriptableWidgetScript } from '~/utils/scriptableWidget'
 
 const auth = useAuthStore()
 const config = useRuntimeConfig()
@@ -145,28 +126,23 @@ const pushReady = ref(false)
 const pushBlocked = ref(false)
 const pushStatusText = ref('Проверяем push…')
 const pushHint = ref('На iPhone: Поделиться → На экран «Домой», откройте иконку и подключите push.')
-const urlCopied = ref(false)
-const scriptCopied = ref(false)
-let urlCopyTimer: ReturnType<typeof setTimeout> | null = null
-let scriptCopyTimer: ReturnType<typeof setTimeout> | null = null
 
 const displayName = computed(() => auth.user?.first_name || auth.user?.username || 'Профиль')
 const initials = computed(() => (displayName.value.trim().slice(0, 1) || 'Н').toUpperCase())
 const avatarSrc = computed(() => localPreview.value || auth.user?.avatar_url || '')
 const nameDirty = computed(() => nickname.value.trim() !== (auth.user?.first_name || '').trim())
-const widgetUrlBase = computed(() => {
-  const base = String(config.public.apiBase || '').replace(/\/$/, '')
-  if (base.startsWith('http://') || base.startsWith('https://')) {
-    return `${base}/api/widget/text`
-  }
-  if (import.meta.client) return `${window.location.origin}/api/widget/text`
-  return '/api/widget/text'
-})
-const widgetUrlWithToken = computed(() => {
+const scriptableHref = computed(() => {
   const token = auth.apiToken
   if (!token) return ''
-  const sep = widgetUrlBase.value.includes('?') ? '&' : '?'
-  return `${widgetUrlBase.value}${sep}token=${encodeURIComponent(token)}`
+  const base = String(config.public.apiBase || '').replace(/\/$/, '')
+  const root =
+    base.startsWith('http://') || base.startsWith('https://')
+      ? base
+      : import.meta.client
+        ? window.location.origin
+        : ''
+  if (!root) return ''
+  return `${root}/api/widget/scriptable.js?token=${encodeURIComponent(token)}`
 })
 
 usePageChrome(() => ({
@@ -231,60 +207,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
-  if (urlCopyTimer) clearTimeout(urlCopyTimer)
-  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
 })
-
-async function copyText(value: string): Promise<boolean> {
-  if (!value || !import.meta.client) return false
-  try {
-    await navigator.clipboard.writeText(value)
-    return true
-  } catch {
-    return false
-  }
-}
-
-async function copyWidgetUrl() {
-  if (!(await copyText(widgetUrlWithToken.value))) {
-    notify('Не удалось скопировать ссылку', 'warn')
-    return
-  }
-  urlCopied.value = true
-  if (urlCopyTimer) clearTimeout(urlCopyTimer)
-  urlCopyTimer = setTimeout(() => {
-    urlCopied.value = false
-  }, 2000)
-  notify('Ссылка API скопирована')
-}
-
-async function copyScriptable() {
-  if (!widgetUrlWithToken.value) {
-    notify('Нет токена — войдите ещё раз', 'warn')
-    return
-  }
-  const openBase = String(config.public.apiBase || '').replace(/\/$/, '')
-  const openUrl =
-    openBase.startsWith('http://') || openBase.startsWith('https://')
-      ? `${openBase}/`
-      : import.meta.client
-        ? `${window.location.origin}/`
-        : 'https://nezaleika.duckdns.org/'
-  const script = buildScriptableWidgetScript({
-    widgetUrl: widgetUrlWithToken.value,
-    openUrl,
-  })
-  if (!(await copyText(script))) {
-    notify('Не удалось скопировать скрипт', 'warn')
-    return
-  }
-  scriptCopied.value = true
-  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
-  scriptCopyTimer = setTimeout(() => {
-    scriptCopied.value = false
-  }, 2000)
-  notify('Скрипт скопирован — вставьте в Scriptable')
-}
 
 async function onSave() {
   try {
@@ -579,40 +502,5 @@ async function logout() {
   border-radius: 50%;
   background: currentColor;
   flex: 0 0 auto;
-}
-.profile__widget-lead {
-  margin: 0 0 8px;
-}
-.profile__widget-steps {
-  margin: 0 0 12px;
-  padding-left: 1.25rem;
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.45;
-  color: var(--rr-labels-neutral-secondary, rgba(60, 60, 67, 0.72));
-}
-.profile__widget-steps li + li {
-  margin-top: 6px;
-}
-.profile__widget-steps code {
-  font-size: 12px;
-  word-break: break-all;
-}
-.profile__widget-url {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: #f2f3f7;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-  word-break: break-all;
-  color: #3d474c;
-}
-.profile__widget-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
 }
 </style>

@@ -47,18 +47,10 @@ npm run dev
 
 Утренние напоминания: `send_scheduled_push` на VPS (не засыпает). Локально: `python manage.py crontab add` / `send_scheduled_push`.
 
-## Виджет iPhone (фото + полив)
+## Виджет iPhone (Scriptable)
 
-Настоящий WidgetKit без своего приложения в App Store недоступен. Виджет на Домой — через **Scriptable** (iOS 17+, размер Medium):
-
-1. Установите [Scriptable](https://apps.apple.com/app/scriptable/id1405459188).
-2. PWA → **Профиль** → **Скопировать скрипт Scriptable**.
-3. Scriptable → «+» → вставьте → имя «Незалейка».
-4. Домой → виджет **Scriptable** (средний) → «Незалейка».
-
-На виджете: фото, имя, **✓** (полить), **↻** (обновить сейчас).  
-Автообновление: просьба ~15 мин; фактический интервал задаёт iOS (часто реже). «При взгляде на виджет» система не обновляет.  
-API: `GET /api/widget/cards?token=…`, полив `GET /api/widget/water?token=…&plant_id=…`.
+Профиль → ссылка **«Скрипт виджета»** (`/api/widget/scriptable.js?token=…`) → вставить в [Scriptable](https://apps.apple.com/app/scriptable/id1405459188) → виджет Medium.  
+Фото, имена, **✓** / **↻**. Автообновление решает iOS (~15+ мин).
 
 ## Docker
 

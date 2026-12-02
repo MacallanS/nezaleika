@@ -27,6 +27,7 @@ from plants.views import (
     WateringDestroyView,
     WidgetCardsView,
     WidgetNextView,
+    WidgetScriptableView,
     WidgetTextView,
     WidgetWaterView,
 )
@@ -50,6 +51,7 @@ urlpatterns = [
     path('api/widget/text', WidgetTextView.as_view()),
     path('api/widget/cards', WidgetCardsView.as_view()),
     path('api/widget/water', WidgetWaterView.as_view()),
+    path('api/widget/scriptable.js', WidgetScriptableView.as_view()),
     path('api/dashboard', DashboardView.as_view()),
     path('api/waterings/<int:pk>', WateringDestroyView.as_view()),
     path('api/photos/<int:pk>/<str:digest>.jpg', PlantPhotoView.as_view()),

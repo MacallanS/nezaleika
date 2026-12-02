@@ -1,30 +1,14 @@
-/** Scriptable home-screen widget: photos, names, ✓ to water (iOS 17+). */
-export function buildScriptableWidgetScript(opts: {
-  widgetUrl: string
-  openUrl?: string
-}): string {
-  // widgetUrl is .../api/widget/text?token=... — derive cards/water from it.
-  const tokenMatch = opts.widgetUrl.match(/[?&]token=([^&]+)/)
-  const token = tokenMatch ? decodeURIComponent(tokenMatch[1]) : ''
-  const base = opts.widgetUrl.replace(/\/api\/widget\/text.*/, '')
-  const cardsUrl = `${base}/api/widget/cards?token=${encodeURIComponent(token)}`
-  const waterBase = `${base}/api/widget/water?token=${encodeURIComponent(token)}`
-  const openUrl = opts.openUrl || 'https://nezaleika.duckdns.org/'
+// Незалейка — виджет Scriptable (фото + ✓ полив, iOS 17+, Medium)
+// Scriptable → + → вставьте весь текст → имя «Незалейка»
 
-  return `// Незалейка — виджет Scriptable (фото + ✓ полив)
-// Нужен iOS 17+ и виджет размера Medium / Large
-// 1. Scriptable → + → вставьте → имя «Незалейка»
-// 2. Домой → виджет Scriptable (средний) → «Незалейка»
-
-const CARDS_URL = ${JSON.stringify(cardsUrl)}
-const WATER_BASE = ${JSON.stringify(waterBase)}
-const OPEN_URL = ${JSON.stringify(openUrl)}
+const CARDS_URL = __CARDS_URL__
+const WATER_BASE = __WATER_BASE__
+const OPEN_URL = __OPEN_URL__
 
 async function loadCards() {
   const req = new Request(CARDS_URL)
   req.timeoutInterval = 20
-  const data = await req.loadJSON()
-  return data
+  return await req.loadJSON()
 }
 
 async function waterPlant(plantId) {
@@ -65,7 +49,6 @@ async function buildWidget(data) {
   const w = new ListWidget()
   w.setPadding(12, 12, 12, 12)
   w.backgroundColor = new Color("#E8F5E9")
-  // Не ставим w.url на весь виджет — иначе перебивает кнопки ✓ / обновить
 
   const head = w.addStack()
   head.layoutHorizontally()
@@ -74,7 +57,6 @@ async function buildWidget(data) {
   title.font = Font.boldSystemFont(13)
   title.textColor = new Color("#2E7D32")
   head.addSpacer()
-  // Принудительное обновление (iOS 17+): тап → сразу свежие данные с сервера
   if (typeof head.addRefreshButton === "function") {
     head.addRefreshButton("↻")
   } else if (typeof w.addRefreshButton === "function") {
@@ -116,7 +98,6 @@ async function buildWidget(data) {
 
       row.addSpacer()
 
-      // iOS 17+: кнопка ✓ поливает и обновляет виджет
       if (typeof row.addButton === "function") {
         row.addButton("✓", { id: "water-" + p.id })
       } else {
@@ -133,7 +114,6 @@ async function buildWidget(data) {
   const foot = w.addText("обновл. " + new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) + " · ↻ обновить")
   foot.font = Font.systemFont(9)
   foot.textColor = new Color("#66A06A")
-  // Просьба к iOS: обновить ~через 15 мин. Реальный интервал решает система (часто реже).
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000)
   return w
 }
@@ -158,18 +138,3 @@ if (config.runsInWidget) {
   await widget.presentMedium()
 }
 Script.complete()
-`
-}
-
-/** @deprecated keep for callers that only have the text URL */
-export function buildScriptableWidgetScriptFromToken(opts: {
-  apiBase: string
-  token: string
-  openUrl?: string
-}): string {
-  const base = opts.apiBase.replace(/\/$/, '')
-  return buildScriptableWidgetScript({
-    widgetUrl: `${base}/api/widget/text?token=${encodeURIComponent(opts.token)}`,
-    openUrl: opts.openUrl,
-  })
-}

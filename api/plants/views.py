@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+from django.conf import settings
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.utils import timezone
@@ -21,6 +22,7 @@ from plants.serializers import (
 )
 from plants.services.photos import InvalidPhoto, decode_data_url, photo_digest, photo_to_data_url
 from accounts.query_token_auth import QueryTokenAuthentication
+from plants.scriptable_render import render_scriptable_widget
 from plants.services.schedule import (
     display_name,
     feed_sort_key,
@@ -404,6 +406,34 @@ class WidgetWaterView(APIView):
             },
             status=status.HTTP_201_CREATED,
         )
+
+
+class WidgetScriptableView(APIView):
+    """Personalized Scriptable .js for the Home Screen widget."""
+
+    authentication_classes = [QueryTokenAuthentication]
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        token = request.query_params.get('token') or ''
+        if not token and getattr(request, 'auth', None) is not None:
+            token = getattr(request.auth, 'key', '') or ''
+        if not token:
+            # TokenAuthentication sets request.auth to the Token instance.
+            from rest_framework.authtoken.models import Token
+
+            tok = Token.objects.filter(user=request.user).first()
+            token = tok.key if tok else ''
+        api_base = request.build_absolute_uri('/').rstrip('/')
+        # Prefer public site URL when behind proxy.
+        public = getattr(settings, 'PUBLIC_BASE_URL', '') or ''
+        if public:
+            api_base = public.rstrip('/')
+        body = render_scriptable_widget(api_base=api_base, token=token, open_url=f'{api_base}/')
+        resp = HttpResponse(body, content_type='text/plain; charset=utf-8')
+        resp['Content-Disposition'] = 'inline; filename="nezaleika-scriptable.js"'
+        resp['Cache-Control'] = 'no-store'
+        return resp
 
 
 class DashboardView(APIView):
