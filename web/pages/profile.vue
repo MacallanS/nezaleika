@@ -57,16 +57,15 @@
     </section>
 
     <section class="nz-card">
-      <a
-        v-if="scriptableHref"
+      <button
+        type="button"
         class="nz-setting"
-        :href="scriptableHref"
-        target="_blank"
-        rel="noopener"
+        :disabled="!scriptableHref || scriptCopyBusy"
+        @click="copyScriptable"
       >
-        <span>Скрипт виджета</span>
+        <span>{{ scriptCopied ? 'Скопировано' : scriptCopyBusy ? 'Копируем…' : 'Скрипт виджета' }}</span>
         <span class="profile__chev" aria-hidden="true">›</span>
-      </a>
+      </button>
       <button type="button" class="nz-setting nz-setting--danger" @click="logout">Выйти</button>
     </section>
 
@@ -126,6 +125,9 @@ const pushReady = ref(false)
 const pushBlocked = ref(false)
 const pushStatusText = ref('Проверяем push…')
 const pushHint = ref('На iPhone: Поделиться → На экран «Домой», откройте иконку и подключите push.')
+const scriptCopied = ref(false)
+const scriptCopyBusy = ref(false)
+let scriptCopyTimer: ReturnType<typeof setTimeout> | null = null
 
 const displayName = computed(() => auth.user?.first_name || auth.user?.username || 'Профиль')
 const initials = computed(() => (displayName.value.trim().slice(0, 1) || 'Н').toUpperCase())
@@ -207,7 +209,29 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (localPreview.value) URL.revokeObjectURL(localPreview.value)
+  if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
 })
+
+async function copyScriptable() {
+  if (!scriptableHref.value || scriptCopyBusy.value) return
+  scriptCopyBusy.value = true
+  try {
+    const res = await fetch(scriptableHref.value, { credentials: 'omit' })
+    if (!res.ok) throw new Error(String(res.status))
+    const text = await res.text()
+    await navigator.clipboard.writeText(text)
+    scriptCopied.value = true
+    if (scriptCopyTimer) clearTimeout(scriptCopyTimer)
+    scriptCopyTimer = setTimeout(() => {
+      scriptCopied.value = false
+    }, 2000)
+    notify('Скрипт скопирован')
+  } catch {
+    notify('Не удалось скопировать скрипт', 'warn')
+  } finally {
+    scriptCopyBusy.value = false
+  }
+}
 
 async function onSave() {
   try {
