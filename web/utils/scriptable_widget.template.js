@@ -52,21 +52,14 @@ async function loadPhoto(url) {
   }
 }
 
+/** Scriptable DrawContext has no clip() — round via WidgetImage.cornerRadius. */
 function circleCrop(img, size) {
   const ctx = new DrawContext()
   ctx.size = new Size(size, size)
   ctx.opaque = false
   ctx.respectScreenScale = true
 
-  const path = new Path()
-  path.addEllipse(new Rect(0, 0, size, size))
-  ctx.addPath(path)
-  ctx.setFillColor(C.soft)
-  ctx.fillPath()
-
   if (img) {
-    ctx.addPath(path)
-    ctx.clip()
     const iw = img.size.width
     const ih = img.size.height
     const scale = Math.max(size / iw, size / ih)
@@ -74,6 +67,8 @@ function circleCrop(img, size) {
     const dh = ih * scale
     ctx.drawImageInRect(img, new Rect((size - dw) / 2, (size - dh) / 2, dw, dh))
   } else {
+    ctx.setFillColor(C.soft)
+    ctx.fillRect(new Rect(0, 0, size, size))
     // лист-заглушка
     ctx.setFillColor(C.accent)
     ctx.fillEllipse(new Rect(size * 0.28, size * 0.18, size * 0.44, size * 0.58))
@@ -81,11 +76,19 @@ function circleCrop(img, size) {
     ctx.fillEllipse(new Rect(size * 0.44, size * 0.28, size * 0.12, size * 0.36))
   }
 
-  // тонкое кольцо
+  // тонкое кольцо (уголки квадрата срежет cornerRadius у Image)
   ctx.setStrokeColor(Color.white())
   ctx.setLineWidth(Math.max(3, size * 0.04))
   ctx.strokeEllipse(new Rect(2, 2, size - 4, size - 4))
   return ctx.getImage()
+}
+
+function addRoundImage(stack, image, displaySize) {
+  const wimg = stack.addImage(image)
+  wimg.imageSize = new Size(displaySize, displaySize)
+  wimg.cornerRadius = displaySize / 2
+  wimg.centerAlignImage()
+  return wimg
 }
 
 function trunc(s, n) {
@@ -210,9 +213,7 @@ async function buildSmall(data) {
     const photoStack = photoRow.addStack()
     photoStack.size = new Size(72, 72)
     photoStack.cornerRadius = 36
-    const img = photoStack.addImage(circleCrop(await loadPhoto(p.photo_url), 144))
-    img.imageSize = new Size(72, 72)
-    img.centerAlignImage()
+    addRoundImage(photoStack, circleCrop(await loadPhoto(p.photo_url), 144), 72)
     photoRow.addSpacer()
 
     w.addSpacer(8)
@@ -314,8 +315,7 @@ async function buildList(data, maxRows) {
       row.cornerRadius = 14
       row.setPadding(8, 8, 8, 10)
 
-      const thumb = row.addImage(circleCrop(await loadPhoto(p.photo_url), 96))
-      thumb.imageSize = new Size(40, 40)
+      addRoundImage(row, circleCrop(await loadPhoto(p.photo_url), 96), 40)
 
       const col = row.addStack()
       col.layoutVertically()
